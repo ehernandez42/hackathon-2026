@@ -1,21 +1,19 @@
-import { Kysely, PostgresDialect } from "kysely";
-import { Database } from "./types";
-import { Pool } from "pg";
-import * as dotenv from 'dotenv';
-
-dotenv.config()
+import { Kysely, PostgresDialect } from 'kysely'
+import { Pool } from 'pg'
+import { config } from '../config'
+import type { Database } from './types'
 
 export const db = new Kysely<Database>({
     dialect: new PostgresDialect({
         pool: new Pool({
-            host: process.env.DB_HOST,
-            port: Number(process.env.DB_PORT),
-            database: process.env.DB_NAME,
-            user: String(process.env.DB_USER),
-            password: String(process.env.DB_PASSWORD),
+            host: config.db.host,
+            port: config.db.port,
+            database: config.db.name,
+            user: config.db.user,
+            password: config.db.password,
             max: 10,
-        })
-    })
+        }),
+    }),
 })
 
 export const appDb = db.withSchema('hackathon')

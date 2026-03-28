@@ -1,13 +1,27 @@
-// src/index.ts
-import express, { Express, Request, Response, Application } from 'express';
+import { app } from './app'
+import { config } from './config'
 
-const app: Application = express();
-const port = 3000;
+process.on('uncaughtException', (err) => {
+    console.error('Uncaught exception:', err)
+    process.exit(1)
+})
 
-app.get('/', (req: Request, res: Response) => {
-  res.send('Hello World!');
-});
+process.on('unhandledRejection', (reason) => {
+    console.error('Unhandled rejection:', reason)
+    process.exit(1)
+})
 
-app.listen(port, () => {
-  console.log(`Server is running on http://localhost:${port}`);
-});
+const server = app.listen(config.port, () => {
+    console.log(`Server running on port ${config.port} [${config.nodeEnv}]`)
+})
+
+const shutdown = (): void => {
+    console.log('Shutting down gracefully...')
+    server.close(() => {
+        console.log('Server closed')
+        process.exit(0)
+    })
+}
+
+process.on('SIGTERM', shutdown)
+process.on('SIGINT', shutdown)
