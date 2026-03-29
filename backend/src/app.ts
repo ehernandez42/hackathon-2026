@@ -1,12 +1,17 @@
 import express, { type Request, type Response, type NextFunction } from 'express'
 import helmet from 'helmet'
 import cookieParser from 'cookie-parser'
+import swaggerUi from 'swagger-ui-express'
 import { config } from './config'
 import { authRouter } from './auth/routes'
+import { auctionRoomRouter } from './auction-rooms/routes'
+import { swaggerDocument } from './swagger'
 
 const app = express()
 
-// Security headers
+// Security headers — relax CSP for the /api-docs route so Swagger UI can load
+// its inline scripts; all other routes use the default strict policy.
+app.use('/api-docs', helmet({ contentSecurityPolicy: false }))
 app.use(helmet())
 
 // CORS — manual implementation to avoid an extra dependency
@@ -41,8 +46,14 @@ app.get('/health', (_req: Request, res: Response): void => {
     res.json({ status: 'ok' })
 })
 
+// API docs
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument))
+
 // Auth routes
 app.use('/auth', authRouter)
+
+// Auction room routes
+app.use('/rooms', auctionRoomRouter)
 
 // 404 handler
 app.use((_req: Request, res: Response): void => {

@@ -40,6 +40,7 @@ export async function registerUser(input: RegisterInput): Promise<void> {
             email,
             name: input.name.trim(),
             password_hash: passwordHash,
+            role: input.role
         })
         .onConflict((oc) => oc.column('email').doNothing())
         .execute()

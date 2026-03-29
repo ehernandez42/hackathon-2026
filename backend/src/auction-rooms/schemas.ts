@@ -1,0 +1,18 @@
+import { z } from 'zod'
+
+export const JoinRoomSchema = z.object({
+    screen_name: z.string().trim().min(1, 'Screen name is required').max(100, 'Screen name must be at most 100 characters'),
+})
+
+export const PlaceBidSchema = z.object({
+    amount: z.string().regex(/^\d+(\.\d{1,2})?$/, 'Amount must be a valid decimal number'),
+    source: z.enum(['button', 'typed', 'voice'], { error: 'Source must be one of: button, typed, voice' }),
+})
+
+export const CloseRoomSchema = z.object({
+    winning_bid_id: z.string().uuid('winning_bid_id must be a valid UUID'),
+})
+
+export type JoinRoomInput = z.infer<typeof JoinRoomSchema>
+export type PlaceBidInput = z.infer<typeof PlaceBidSchema>
+export type CloseRoomInput = z.infer<typeof CloseRoomSchema>

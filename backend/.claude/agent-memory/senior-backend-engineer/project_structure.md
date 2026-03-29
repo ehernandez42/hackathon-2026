@@ -51,6 +51,13 @@ Express + Kysely + Postgres + TypeScript backend.
 - `SafeUser` includes `role`; `GET /auth/me` returns it automatically
 - Refresh flow re-uses role from the refresh token payload (no extra DB query)
 
+## API documentation (implemented)
+
+- `src/swagger.ts` — Full OpenAPI 3.0 spec (`OpenAPIV3.Document`), all auth endpoints documented with request/response schemas, examples, security, and error responses
+- `openapi-types` installed as a direct dependency for the `OpenAPIV3` types
+- `swagger-ui-express` serves the UI at `GET /api-docs`
+- Helmet CSP is relaxed only for the `/api-docs` path (inline scripts needed by Swagger UI); all other routes use the default strict policy
+
 ## Environment variables required
 
 - DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD
