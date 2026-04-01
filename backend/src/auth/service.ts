@@ -3,8 +3,10 @@ import { hashPassword, verifyPassword, dummyVerify } from './password'
 import { signToken } from './jwt'
 import { generateResetToken, hashResetToken } from './resetToken'
 import { sendPasswordResetEmail } from './email'
+import { getSellerApplicationSummaryForUser } from '../seller-applications/service'
 import type { RegisterInput, LoginInput, ForgotPasswordInput, ResetPasswordInput } from './schemas'
 import type { User, UserRole } from '../db/types'
+import type { SellerApplicationSummary } from '../seller-applications/service'
 
 export interface AuthTokens {
     accessToken: string
@@ -17,15 +19,21 @@ export interface SafeUser {
     name: string
     role: UserRole
     created_at: Date
+    seller_application: SellerApplicationSummary | null
 }
 
-function toSafeUser(user: User): SafeUser {
+async function toSafeUser(
+    user: Pick<User, 'id' | 'email' | 'name' | 'role' | 'created_at'>,
+): Promise<SafeUser> {
+    const sellerApplication = await getSellerApplicationSummaryForUser(user.id)
+
     return {
         id: user.id,
         email: user.email,
         name: user.name,
         role: user.role,
         created_at: user.created_at,
+        seller_application: sellerApplication,
     }
 }
 
@@ -40,7 +48,7 @@ export async function registerUser(input: RegisterInput): Promise<void> {
             email,
             name: input.name.trim(),
             password_hash: passwordHash,
-            role: input.role
+            role: 'buyer',
         })
         .onConflict((oc) => oc.column('email').doNothing())
         .execute()
@@ -71,7 +79,7 @@ export async function loginUser(input: LoginInput): Promise<{ user: SafeUser; to
     ])
 
     return {
-        user: toSafeUser(user),
+        user: await toSafeUser(user),
         tokens: { accessToken, refreshToken },
     }
 }
@@ -79,10 +87,19 @@ export async function loginUser(input: LoginInput): Promise<{ user: SafeUser; to
 export async function refreshAccessToken(refreshToken: string): Promise<{ accessToken: string; refreshToken: string }> {
     const { verifyToken } = await import('./jwt')
     const payload = await verifyToken(refreshToken, 'refresh')
+    const user = await appDb
+        .selectFrom('users')
+        .select(['id', 'role'])
+        .where('id', '=', payload.sub)
+        .executeTakeFirst()
+
+    if (!user) {
+        throw new UserNotFoundError()
+    }
 
     const [newAccessToken, newRefreshToken] = await Promise.all([
-        signToken(payload.sub, payload.role, 'access'),
-        signToken(payload.sub, payload.role, 'refresh'),
+        signToken(user.id, user.role, 'access'),
+        signToken(user.id, user.role, 'refresh'),
     ])
 
     return { accessToken: newAccessToken, refreshToken: newRefreshToken }
@@ -99,7 +116,7 @@ export async function getAuthenticatedUser(userId: string): Promise<SafeUser> {
         throw new UserNotFoundError()
     }
 
-    return user
+    return toSafeUser(user)
 }
 
 export async function requestPasswordReset(input: ForgotPasswordInput): Promise<void> {

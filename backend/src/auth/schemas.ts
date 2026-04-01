@@ -3,7 +3,6 @@ import { z } from 'zod'
 export const RegisterSchema = z.object({
     name: z.string().trim().min(1, 'Name is required'),
     email: z.email('Invalid email address'),
-    role: z.enum(['user', 'auctioneer'], { error: 'Role must be one of: user, auctioneer' }),
     password: z.string().min(8, 'Password must be at least 8 characters'),
 })
 

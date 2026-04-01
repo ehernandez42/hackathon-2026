@@ -36,6 +36,17 @@ export const config = {
         from: process.env.EMAIL_FROM ?? 'no-reply@example.com',
     },
 
+    elevenlabs: {
+        apiKey: process.env.ELEVENLABS_API_KEY ?? '',
+        voiceId: process.env.ELEVENLABS_VOICE_ID ?? '21m00Tcm4TlvDq8ikWAM',
+    },
+
+    auction: {
+        defaultDurationSeconds: Number(process.env.DEFAULT_AUCTION_DURATION ?? 120),
+        minBidIncrement: Number(process.env.MIN_BID_INCREMENT ?? 5),
+        antiSnipeSeconds: Number(process.env.ANTI_SNIPE_SECONDS ?? 15),
+    },
+
     frontendUrl: process.env.FRONTEND_URL ?? 'http://localhost:5173',
 
     allowedOrigins: (process.env.ALLOWED_ORIGINS ?? 'http://localhost:5173')

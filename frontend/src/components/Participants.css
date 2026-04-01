@@ -1,0 +1,139 @@
+.participants {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.participants__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.participants__title {
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.participants__count {
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 0.75rem;
+  font-weight: 700;
+  border-radius: 99px;
+  padding: 2px 8px;
+  min-width: 24px;
+  text-align: center;
+}
+
+.participants__empty {
+  padding: 24px 16px;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  text-align: center;
+  margin: 0;
+}
+
+.participants__list {
+  list-style: none;
+  margin: 0;
+  padding: 8px 0;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.participants__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  transition: background 0.15s;
+}
+
+.participants__item:hover {
+  background: var(--surface-3);
+}
+
+.participants__item--leading {
+  background: var(--accent-bg);
+}
+
+.participants__item--leading:hover {
+  background: var(--accent-bg-hover);
+}
+
+.participants__avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--surface-3);
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.participants__item--leading .participants__avatar {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.participants__info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.participants__name {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.participants__you-badge {
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  background: var(--surface-3);
+  color: var(--text-muted);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+
+.participants__last-bid {
+  font-size: 0.775rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.participants__last-bid--leading {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.participants__crown {
+  color: var(--accent);
+  font-size: 1rem;
+  flex-shrink: 0;
+}

@@ -1,5 +1,6 @@
 import { app } from './app'
 import { config } from './config'
+import { attachWebSocketServer } from './ws/handler'
 
 process.on('uncaughtException', (err) => {
     console.error('Uncaught exception:', err)
@@ -14,6 +15,8 @@ process.on('unhandledRejection', (reason) => {
 const server = app.listen(config.port, () => {
     console.log(`Server running on port ${config.port} [${config.nodeEnv}]`)
 })
+
+attachWebSocketServer(server)
 
 const shutdown = (): void => {
     console.log('Shutting down gracefully...')

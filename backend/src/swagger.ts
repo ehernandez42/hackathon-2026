@@ -21,14 +21,18 @@ const UserSchema: OpenAPIV3.SchemaObject = {
         },
         role: {
             type: 'string',
-            enum: ['user', 'auctioneer', 'admin'],
+            enum: ['buyer', 'seller', 'admin'],
         },
         created_at: {
             type: 'string',
             format: 'date-time',
         },
+        seller_application: {
+            allOf: [{ $ref: '#/components/schemas/SellerApplicationSummary' }],
+            nullable: true,
+        },
     },
-    required: ['id', 'email', 'name', 'role', 'created_at'],
+    required: ['id', 'email', 'name', 'role', 'created_at', 'seller_application'],
 }
 
 const ErrorSchema: OpenAPIV3.SchemaObject = {
@@ -187,6 +191,157 @@ const ValidationErrorSchema: OpenAPIV3.SchemaObject = {
     required: ['error'],
 }
 
+const SellerApplicationSummarySchema: OpenAPIV3.SchemaObject = {
+    type: 'object',
+    properties: {
+        id: {
+            type: 'string',
+            format: 'uuid',
+        },
+        status: {
+            type: 'string',
+            enum: ['pending', 'approved', 'rejected'],
+        },
+        rejection_reason: {
+            type: 'string',
+            nullable: true,
+        },
+        submitted_at: {
+            type: 'string',
+            format: 'date-time',
+        },
+        reviewed_at: {
+            type: 'string',
+            format: 'date-time',
+            nullable: true,
+        },
+    },
+    required: ['id', 'status', 'rejection_reason', 'submitted_at', 'reviewed_at'],
+}
+
+const SellerApplicationSchema: OpenAPIV3.SchemaObject = {
+    type: 'object',
+    properties: {
+        id: {
+            type: 'string',
+            format: 'uuid',
+        },
+        user_id: {
+            type: 'string',
+            format: 'uuid',
+        },
+        full_name: {
+            type: 'string',
+        },
+        date_of_birth: {
+            type: 'string',
+            format: 'date',
+        },
+        address_line1: {
+            type: 'string',
+        },
+        address_line2: {
+            type: 'string',
+            nullable: true,
+        },
+        city: {
+            type: 'string',
+        },
+        state: {
+            type: 'string',
+        },
+        postal_code: {
+            type: 'string',
+        },
+        country: {
+            type: 'string',
+        },
+        phone: {
+            type: 'string',
+        },
+        attested_name: {
+            type: 'string',
+        },
+        accepted_terms: {
+            type: 'boolean',
+        },
+        status: {
+            type: 'string',
+            enum: ['pending', 'approved', 'rejected'],
+        },
+        rejection_reason: {
+            type: 'string',
+            nullable: true,
+        },
+        submitted_at: {
+            type: 'string',
+            format: 'date-time',
+        },
+        updated_at: {
+            type: 'string',
+            format: 'date-time',
+        },
+        reviewed_at: {
+            type: 'string',
+            format: 'date-time',
+            nullable: true,
+        },
+        reviewed_by_user_id: {
+            type: 'string',
+            format: 'uuid',
+            nullable: true,
+        },
+        attested_at: {
+            type: 'string',
+            format: 'date-time',
+        },
+    },
+    required: [
+        'id',
+        'user_id',
+        'full_name',
+        'date_of_birth',
+        'address_line1',
+        'address_line2',
+        'city',
+        'state',
+        'postal_code',
+        'country',
+        'phone',
+        'attested_name',
+        'accepted_terms',
+        'status',
+        'rejection_reason',
+        'submitted_at',
+        'updated_at',
+        'reviewed_at',
+        'reviewed_by_user_id',
+        'attested_at',
+    ],
+}
+
+const SellerApplicationAdminSchema: OpenAPIV3.SchemaObject = {
+    allOf: [
+        { $ref: '#/components/schemas/SellerApplication' },
+        {
+            type: 'object',
+            properties: {
+                user: {
+                    type: 'object',
+                    properties: {
+                        id: { type: 'string', format: 'uuid' },
+                        email: { type: 'string', format: 'email' },
+                        name: { type: 'string' },
+                        role: { type: 'string', enum: ['buyer', 'seller', 'admin'] },
+                    },
+                    required: ['id', 'email', 'name', 'role'],
+                },
+            },
+            required: ['user'],
+        },
+    ],
+}
+
 // ---------------------------------------------------------------------------
 // Request body schemas
 // ---------------------------------------------------------------------------
@@ -203,18 +358,13 @@ const RegisterRequestBody: OpenAPIV3.SchemaObject = {
             type: 'string',
             format: 'email',
         },
-        role: {
-            type: 'string',
-            enum: ['user', 'auctioneer'],
-            description: 'Account role. Admin accounts cannot be self-registered.',
-        },
         password: {
             type: 'string',
             minLength: 8,
             format: 'password',
         },
     },
-    required: ['name', 'email', 'role', 'password'],
+    required: ['name', 'email', 'password'],
 }
 
 const LoginRequestBody: OpenAPIV3.SchemaObject = {
@@ -280,7 +430,7 @@ const CloseRoomRequestBody: OpenAPIV3.SchemaObject = {
         winning_bid_id: {
             type: 'string',
             format: 'uuid',
-            description: 'ID of the bid that won the auction — must belong to this room',
+            description: 'ID of the winning bid — must belong to this room',
         },
     },
     required: ['winning_bid_id'],
@@ -305,6 +455,51 @@ const ResetPasswordRequestBody: OpenAPIV3.SchemaObject = {
         },
     },
     required: ['email', 'token', 'new_password'],
+}
+
+const SubmitSellerApplicationRequestBody: OpenAPIV3.SchemaObject = {
+    type: 'object',
+    properties: {
+        full_name: { type: 'string' },
+        date_of_birth: {
+            type: 'string',
+            format: 'date',
+        },
+        address_line1: { type: 'string' },
+        address_line2: {
+            type: 'string',
+            nullable: true,
+        },
+        city: { type: 'string' },
+        state: { type: 'string' },
+        postal_code: { type: 'string' },
+        country: { type: 'string' },
+        phone: { type: 'string' },
+        attested_name: { type: 'string' },
+        accepted_terms: { type: 'boolean', enum: [true] },
+    },
+    required: [
+        'full_name',
+        'date_of_birth',
+        'address_line1',
+        'city',
+        'state',
+        'postal_code',
+        'country',
+        'phone',
+        'attested_name',
+        'accepted_terms',
+    ],
+}
+
+const RejectSellerApplicationRequestBody: OpenAPIV3.SchemaObject = {
+    type: 'object',
+    properties: {
+        reason: {
+            type: 'string',
+            nullable: true,
+        },
+    },
 }
 
 // ---------------------------------------------------------------------------
@@ -347,10 +542,10 @@ const internalErrorResponse: OpenAPIV3.ResponseObject = {
 export const swaggerDocument: OpenAPIV3.Document = {
     openapi: '3.0.3',
     info: {
-        title: 'Auth API',
+        title: 'Backend API',
         version: '1.0.0',
         description:
-            'Authentication and authorization endpoints. ' +
+            'Authentication and auction room endpoints. ' +
             'Access tokens expire after 15 minutes; refresh tokens expire after 7 days. ' +
             'The refresh token is delivered and read exclusively via an HttpOnly cookie.',
     },
@@ -367,11 +562,14 @@ export const swaggerDocument: OpenAPIV3.Document = {
                 scheme: 'bearer',
                 bearerFormat: 'JWT',
                 description:
-                    'Include the access token obtained from /auth/login or /auth/refresh in the Authorization header.',
+                    'Include the access token obtained from /api/auth/login or /api/auth/refresh in the Authorization header.',
             },
         },
         schemas: {
             User: UserSchema,
+            SellerApplicationSummary: SellerApplicationSummarySchema,
+            SellerApplication: SellerApplicationSchema,
+            SellerApplicationAdmin: SellerApplicationAdminSchema,
             Room: RoomSchema,
             Participant: ParticipantSchema,
             Bid: BidSchema,
@@ -382,13 +580,40 @@ export const swaggerDocument: OpenAPIV3.Document = {
             LoginRequest: LoginRequestBody,
             ForgotPasswordRequest: ForgotPasswordRequestBody,
             ResetPasswordRequest: ResetPasswordRequestBody,
+            SubmitSellerApplicationRequest: SubmitSellerApplicationRequestBody,
+            RejectSellerApplicationRequest: RejectSellerApplicationRequestBody,
             JoinRoomRequest: JoinRoomRequestBody,
             PlaceBidRequest: PlaceBidRequestBody,
             CloseRoomRequest: CloseRoomRequestBody,
         },
     },
     paths: {
-        '/auth/register': {
+        '/api/health': {
+            get: {
+                tags: ['System'],
+                summary: 'Health check',
+                description: 'Returns a simple status payload when the API is running.',
+                responses: {
+                    '200': {
+                        description: 'API is healthy',
+                        content: {
+                            'application/json': {
+                                schema: {
+                                    type: 'object',
+                                    properties: {
+                                        status: { type: 'string' },
+                                    },
+                                    required: ['status'],
+                                },
+                                example: { status: 'ok' },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+
+        '/api/auth/register': {
             post: {
                 tags: ['Auth'],
                 summary: 'Register a new account',
@@ -403,7 +628,6 @@ export const swaggerDocument: OpenAPIV3.Document = {
                             example: {
                                 name: 'Jane Smith',
                                 email: 'jane@example.com',
-                                role: 'user',
                                 password: 'supersecret123',
                             },
                         },
@@ -436,7 +660,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
             },
         },
 
-        '/auth/login': {
+        '/api/auth/login': {
             post: {
                 tags: ['Auth'],
                 summary: 'Log in and obtain tokens',
@@ -482,8 +706,9 @@ export const swaggerDocument: OpenAPIV3.Document = {
                                         id: '018e1234-5678-7abc-def0-0123456789ab',
                                         email: 'jane@example.com',
                                         name: 'Jane Smith',
-                                        role: 'user',
+                                        role: 'buyer',
                                         created_at: '2026-03-01T12:00:00.000Z',
+                                        seller_application: null,
                                     },
                                 },
                             },
@@ -513,7 +738,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
             },
         },
 
-        '/auth/refresh': {
+        '/api/auth/refresh': {
             post: {
                 tags: ['Auth'],
                 summary: 'Rotate tokens using the refresh cookie',
@@ -566,7 +791,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
             },
         },
 
-        '/auth/logout': {
+        '/api/auth/logout': {
             post: {
                 tags: ['Auth'],
                 summary: 'Log out the current session',
@@ -588,7 +813,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
             },
         },
 
-        '/auth/me': {
+        '/api/auth/me': {
             get: {
                 tags: ['Auth'],
                 summary: 'Get the currently authenticated user',
@@ -613,8 +838,15 @@ export const swaggerDocument: OpenAPIV3.Document = {
                                         id: '018e1234-5678-7abc-def0-0123456789ab',
                                         email: 'jane@example.com',
                                         name: 'Jane Smith',
-                                        role: 'user',
+                                        role: 'buyer',
                                         created_at: '2026-03-01T12:00:00.000Z',
+                                        seller_application: {
+                                            id: '018e4444-5555-6666-7777-0123456789ab',
+                                            status: 'pending',
+                                            rejection_reason: null,
+                                            submitted_at: '2026-03-02T12:00:00.000Z',
+                                            reviewed_at: null,
+                                        },
                                     },
                                 },
                             },
@@ -626,7 +858,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
             },
         },
 
-        '/auth/forgot-password': {
+        '/api/auth/forgot-password': {
             post: {
                 tags: ['Auth'],
                 summary: 'Request a password reset email',
@@ -670,11 +902,421 @@ export const swaggerDocument: OpenAPIV3.Document = {
             },
         },
 
-        '/rooms': {
+        '/api/auth/reset-password': {
+            post: {
+                tags: ['Auth'],
+                summary: 'Reset password using the emailed token',
+                description:
+                    'Resets the user\'s password. Requires the email address, the reset token from ' +
+                    'the password reset email, and the new desired password. ' +
+                    'Consumes the token and invalidates any other outstanding reset tokens for that user.',
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/ResetPasswordRequest' },
+                            example: {
+                                email: 'jane@example.com',
+                                token: 'a1b2c3d4e5f6…',
+                                new_password: 'newpassword456',
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    '200': {
+                        description: 'Password reset successfully',
+                        content: {
+                            'application/json': {
+                                schema: { $ref: '#/components/schemas/Message' },
+                                example: { message: 'Password has been reset. Please log in.' },
+                            },
+                        },
+                    },
+                    '400': {
+                        description: 'Invalid or expired reset token, or email/token mismatch',
+                        content: {
+                            'application/json': {
+                                schema: { $ref: '#/components/schemas/Error' },
+                                example: { error: 'Invalid or expired reset link' },
+                            },
+                        },
+                    },
+                    '422': validationErrorResponse,
+                    '429': {
+                        description: 'Too many reset attempts — rate limit exceeded',
+                        content: {
+                            'application/json': {
+                                schema: { $ref: '#/components/schemas/Error' },
+                                example: { error: 'Too many requests, please try again later.' },
+                            },
+                        },
+                    },
+                    '500': internalErrorResponse,
+                },
+            },
+        },
+
+        '/api/seller-applications': {
+            post: {
+                tags: ['Seller Applications'],
+                summary: 'Submit or resubmit a seller application',
+                description:
+                    'Allows an authenticated buyer to submit seller verification details. ' +
+                    'Rejected applications may be resubmitted; pending or approved applications cannot.',
+                security: [{ bearerAuth: [] }],
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/SubmitSellerApplicationRequest' },
+                            example: {
+                                full_name: 'Jane Smith',
+                                date_of_birth: '1992-06-15',
+                                address_line1: '123 Main St',
+                                address_line2: 'Apt 4B',
+                                city: 'Chicago',
+                                state: 'IL',
+                                postal_code: '60601',
+                                country: 'US',
+                                phone: '+1 312 555 0100',
+                                attested_name: 'Jane Smith',
+                                accepted_terms: true,
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    '201': {
+                        description: 'Seller application created',
+                        content: {
+                            'application/json': {
+                                schema: {
+                                    type: 'object',
+                                    properties: {
+                                        application: { $ref: '#/components/schemas/SellerApplication' },
+                                    },
+                                    required: ['application'],
+                                },
+                            },
+                        },
+                    },
+                    '200': {
+                        description: 'Rejected seller application resubmitted',
+                        content: {
+                            'application/json': {
+                                schema: {
+                                    type: 'object',
+                                    properties: {
+                                        application: { $ref: '#/components/schemas/SellerApplication' },
+                                    },
+                                    required: ['application'],
+                                },
+                            },
+                        },
+                    },
+                    '400': validationErrorResponse,
+                    '401': unauthorizedResponse,
+                    '409': {
+                        description: 'Application cannot be submitted in the current user state',
+                        content: {
+                            'application/json': {
+                                schema: { $ref: '#/components/schemas/Error' },
+                                examples: {
+                                    pending: {
+                                        summary: 'Application already pending',
+                                        value: { error: 'A seller application is already pending review' },
+                                    },
+                                    roleConflict: {
+                                        summary: 'Caller is not a buyer',
+                                        value: { error: 'Only buyers can apply to become sellers' },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                    '500': internalErrorResponse,
+                },
+            },
+            get: {
+                tags: ['Seller Applications'],
+                summary: 'List seller applications',
+                description: 'Lists seller applications for admins. Defaults to pending applications when no status filter is provided.',
+                security: [{ bearerAuth: [] }],
+                parameters: [
+                    {
+                        name: 'status',
+                        in: 'query',
+                        required: false,
+                        description: 'Filter applications by review status',
+                        schema: {
+                            type: 'string',
+                            enum: ['pending', 'approved', 'rejected'],
+                        },
+                    },
+                ],
+                responses: {
+                    '200': {
+                        description: 'List of seller applications',
+                        content: {
+                            'application/json': {
+                                schema: {
+                                    type: 'object',
+                                    properties: {
+                                        applications: {
+                                            type: 'array',
+                                            items: { $ref: '#/components/schemas/SellerApplicationAdmin' },
+                                        },
+                                    },
+                                    required: ['applications'],
+                                },
+                            },
+                        },
+                    },
+                    '400': {
+                        description: 'Invalid status filter',
+                        content: {
+                            'application/json': {
+                                schema: { $ref: '#/components/schemas/Error' },
+                                example: { error: 'Invalid status filter' },
+                            },
+                        },
+                    },
+                    '401': unauthorizedResponse,
+                    '403': {
+                        description: 'Forbidden',
+                        content: {
+                            'application/json': {
+                                schema: { $ref: '#/components/schemas/Error' },
+                                example: { error: 'Forbidden' },
+                            },
+                        },
+                    },
+                    '500': internalErrorResponse,
+                },
+            },
+        },
+
+        '/api/seller-applications/me': {
+            get: {
+                tags: ['Seller Applications'],
+                summary: 'Get the current user seller application',
+                security: [{ bearerAuth: [] }],
+                responses: {
+                    '200': {
+                        description: 'Current user seller application or null',
+                        content: {
+                            'application/json': {
+                                schema: {
+                                    type: 'object',
+                                    properties: {
+                                        application: {
+                                            allOf: [{ $ref: '#/components/schemas/SellerApplication' }],
+                                            nullable: true,
+                                        },
+                                    },
+                                    required: ['application'],
+                                },
+                            },
+                        },
+                    },
+                    '401': unauthorizedResponse,
+                    '500': internalErrorResponse,
+                },
+            },
+        },
+
+        '/api/seller-applications/{applicationId}': {
+            get: {
+                tags: ['Seller Applications'],
+                summary: 'Get a seller application by ID',
+                security: [{ bearerAuth: [] }],
+                parameters: [
+                    {
+                        name: 'applicationId',
+                        in: 'path',
+                        required: true,
+                        schema: { type: 'string', format: 'uuid' },
+                    },
+                ],
+                responses: {
+                    '200': {
+                        description: 'Seller application detail',
+                        content: {
+                            'application/json': {
+                                schema: {
+                                    type: 'object',
+                                    properties: {
+                                        application: { $ref: '#/components/schemas/SellerApplicationAdmin' },
+                                    },
+                                    required: ['application'],
+                                },
+                            },
+                        },
+                    },
+                    '401': unauthorizedResponse,
+                    '403': {
+                        description: 'Forbidden',
+                        content: {
+                            'application/json': {
+                                schema: { $ref: '#/components/schemas/Error' },
+                                example: { error: 'Forbidden' },
+                            },
+                        },
+                    },
+                    '404': {
+                        description: 'Seller application not found',
+                        content: {
+                            'application/json': {
+                                schema: { $ref: '#/components/schemas/Error' },
+                                example: { error: 'Seller application not found' },
+                            },
+                        },
+                    },
+                    '500': internalErrorResponse,
+                },
+            },
+        },
+
+        '/api/seller-applications/{applicationId}/approve': {
+            patch: {
+                tags: ['Seller Applications'],
+                summary: 'Approve a seller application',
+                security: [{ bearerAuth: [] }],
+                parameters: [
+                    {
+                        name: 'applicationId',
+                        in: 'path',
+                        required: true,
+                        schema: { type: 'string', format: 'uuid' },
+                    },
+                ],
+                responses: {
+                    '200': {
+                        description: 'Seller application approved',
+                        content: {
+                            'application/json': {
+                                schema: {
+                                    type: 'object',
+                                    properties: {
+                                        application: { $ref: '#/components/schemas/SellerApplicationAdmin' },
+                                    },
+                                    required: ['application'],
+                                },
+                            },
+                        },
+                    },
+                    '401': unauthorizedResponse,
+                    '403': {
+                        description: 'Forbidden',
+                        content: {
+                            'application/json': {
+                                schema: { $ref: '#/components/schemas/Error' },
+                                example: { error: 'Forbidden' },
+                            },
+                        },
+                    },
+                    '404': {
+                        description: 'Seller application not found',
+                        content: {
+                            'application/json': {
+                                schema: { $ref: '#/components/schemas/Error' },
+                                example: { error: 'Seller application not found' },
+                            },
+                        },
+                    },
+                    '409': {
+                        description: 'Application is not pending',
+                        content: {
+                            'application/json': {
+                                schema: { $ref: '#/components/schemas/Error' },
+                                example: { error: 'Only pending applications can be approved' },
+                            },
+                        },
+                    },
+                    '500': internalErrorResponse,
+                },
+            },
+        },
+
+        '/api/seller-applications/{applicationId}/reject': {
+            patch: {
+                tags: ['Seller Applications'],
+                summary: 'Reject a seller application',
+                security: [{ bearerAuth: [] }],
+                parameters: [
+                    {
+                        name: 'applicationId',
+                        in: 'path',
+                        required: true,
+                        schema: { type: 'string', format: 'uuid' },
+                    },
+                ],
+                requestBody: {
+                    required: false,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/RejectSellerApplicationRequest' },
+                            example: {
+                                reason: 'Please provide a complete mailing address.',
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    '200': {
+                        description: 'Seller application rejected',
+                        content: {
+                            'application/json': {
+                                schema: {
+                                    type: 'object',
+                                    properties: {
+                                        application: { $ref: '#/components/schemas/SellerApplicationAdmin' },
+                                    },
+                                    required: ['application'],
+                                },
+                            },
+                        },
+                    },
+                    '400': validationErrorResponse,
+                    '401': unauthorizedResponse,
+                    '403': {
+                        description: 'Forbidden',
+                        content: {
+                            'application/json': {
+                                schema: { $ref: '#/components/schemas/Error' },
+                                example: { error: 'Forbidden' },
+                            },
+                        },
+                    },
+                    '404': {
+                        description: 'Seller application not found',
+                        content: {
+                            'application/json': {
+                                schema: { $ref: '#/components/schemas/Error' },
+                                example: { error: 'Seller application not found' },
+                            },
+                        },
+                    },
+                    '409': {
+                        description: 'Application is not pending',
+                        content: {
+                            'application/json': {
+                                schema: { $ref: '#/components/schemas/Error' },
+                                example: { error: 'Only pending applications can be rejected' },
+                            },
+                        },
+                    },
+                    '500': internalErrorResponse,
+                },
+            },
+        },
+
+        '/api/rooms': {
             post: {
                 tags: ['Rooms'],
                 summary: 'Create a new auction room',
-                description: 'Creates a new room in `waiting` status. Requires the `auctioneer` or `admin` role.',
+                description: 'Creates a new room in `waiting` status. Requires the `seller` or `admin` role.',
                 security: [{ bearerAuth: [] }],
                 responses: {
                     '201': {
@@ -688,23 +1330,12 @@ export const swaggerDocument: OpenAPIV3.Document = {
                                     },
                                     required: ['room'],
                                 },
-                                example: {
-                                    room: {
-                                        id: '018e1234-5678-7abc-def0-0123456789ab',
-                                        status: 'waiting',
-                                        first_bid_at: null,
-                                        created_at: '2026-03-28T10:00:00.000Z',
-                                        closed_at: null,
-                                        winner_participant_id: null,
-                                        winning_bid_id: null,
-                                    },
-                                },
                             },
                         },
                     },
                     '401': unauthorizedResponse,
                     '403': {
-                        description: 'Forbidden — caller does not have the auctioneer or admin role',
+                        description: 'Forbidden',
                         content: {
                             'application/json': {
                                 schema: { $ref: '#/components/schemas/Error' },
@@ -756,10 +1387,10 @@ export const swaggerDocument: OpenAPIV3.Document = {
             },
         },
 
-        '/rooms/{roomId}': {
+        '/api/rooms/{roomId}': {
             get: {
                 tags: ['Rooms'],
-                summary: 'Get a single auction room',
+                summary: 'Get a room by ID',
                 security: [{ bearerAuth: [] }],
                 parameters: [
                     {
@@ -772,7 +1403,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
                 ],
                 responses: {
                     '200': {
-                        description: 'Room found',
+                        description: 'Room details',
                         content: {
                             'application/json': {
                                 schema: {
@@ -800,14 +1431,11 @@ export const swaggerDocument: OpenAPIV3.Document = {
             },
         },
 
-        '/rooms/{roomId}/activate': {
+        '/api/rooms/{roomId}/activate': {
             patch: {
                 tags: ['Rooms'],
                 summary: 'Activate a waiting room',
-                description:
-                    'Transitions a room from `waiting` to `active`. ' +
-                    'Requires the `auctioneer` or `admin` role. ' +
-                    'Returns 404 if the room does not exist or is not in `waiting` status.',
+                description: 'Moves a room from `waiting` to `active`. Requires the `seller` or `admin` role.',
                 security: [{ bearerAuth: [] }],
                 parameters: [
                     {
@@ -830,23 +1458,12 @@ export const swaggerDocument: OpenAPIV3.Document = {
                                     },
                                     required: ['room'],
                                 },
-                                example: {
-                                    room: {
-                                        id: '018e1234-5678-7abc-def0-0123456789ab',
-                                        status: 'active',
-                                        first_bid_at: null,
-                                        created_at: '2026-03-28T10:00:00.000Z',
-                                        closed_at: null,
-                                        winner_participant_id: null,
-                                        winning_bid_id: null,
-                                    },
-                                },
                             },
                         },
                     },
                     '401': unauthorizedResponse,
                     '403': {
-                        description: 'Forbidden — caller does not have the auctioneer or admin role',
+                        description: 'Forbidden',
                         content: {
                             'application/json': {
                                 schema: { $ref: '#/components/schemas/Error' },
@@ -855,7 +1472,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
                         },
                     },
                     '404': {
-                        description: 'Room not found or not in waiting status',
+                        description: 'Room not found',
                         content: {
                             'application/json': {
                                 schema: { $ref: '#/components/schemas/Error' },
@@ -868,14 +1485,11 @@ export const swaggerDocument: OpenAPIV3.Document = {
             },
         },
 
-        '/rooms/{roomId}/close': {
+        '/api/rooms/{roomId}/close': {
             patch: {
                 tags: ['Rooms'],
-                summary: 'Close an active room',
-                description:
-                    'Transitions a room to `closed` status and records the winning bid and winner. ' +
-                    'Requires the `auctioneer` or `admin` role. ' +
-                    'The `winning_bid_id` must belong to the specified room.',
+                summary: 'Close a room and record the winning bid',
+                description: 'Closes the room and records the winning bid. Requires the `seller` or `admin` role.',
                 security: [{ bearerAuth: [] }],
                 parameters: [
                     {
@@ -897,7 +1511,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
                 },
                 responses: {
                     '200': {
-                        description: 'Room closed successfully',
+                        description: 'Room closed',
                         content: {
                             'application/json': {
                                 schema: {
@@ -907,23 +1521,12 @@ export const swaggerDocument: OpenAPIV3.Document = {
                                     },
                                     required: ['room'],
                                 },
-                                example: {
-                                    room: {
-                                        id: '018e1234-5678-7abc-def0-0123456789ab',
-                                        status: 'closed',
-                                        first_bid_at: '2026-03-28T10:05:00.000Z',
-                                        created_at: '2026-03-28T10:00:00.000Z',
-                                        closed_at: '2026-03-28T11:00:00.000Z',
-                                        winner_participant_id: '018e5555-6666-7777-8888-0123456789ab',
-                                        winning_bid_id: '018e9999-aaaa-7bbb-cccc-0123456789ab',
-                                    },
-                                },
                             },
                         },
                     },
                     '401': unauthorizedResponse,
                     '403': {
-                        description: 'Forbidden — caller does not have the auctioneer or admin role',
+                        description: 'Forbidden',
                         content: {
                             'application/json': {
                                 schema: { $ref: '#/components/schemas/Error' },
@@ -932,7 +1535,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
                         },
                     },
                     '404': {
-                        description: 'Room not found or the winning bid does not belong to this room',
+                        description: 'Room not found or bid does not belong to this room',
                         content: {
                             'application/json': {
                                 schema: { $ref: '#/components/schemas/Error' },
@@ -946,13 +1549,10 @@ export const swaggerDocument: OpenAPIV3.Document = {
             },
         },
 
-        '/rooms/{roomId}/participants': {
+        '/api/rooms/{roomId}/participants': {
             post: {
                 tags: ['Participants'],
                 summary: 'Join an auction room',
-                description:
-                    'Registers the authenticated user as a participant in the room with the given screen name. ' +
-                    'A paddle number is auto-assigned. Returns 409 if the user has already joined.',
                 security: [{ bearerAuth: [] }],
                 parameters: [
                     {
@@ -968,13 +1568,13 @@ export const swaggerDocument: OpenAPIV3.Document = {
                     content: {
                         'application/json': {
                             schema: { $ref: '#/components/schemas/JoinRoomRequest' },
-                            example: { screen_name: 'Bidder42' },
+                            example: { screen_name: 'Bidder 7' },
                         },
                     },
                 },
                 responses: {
                     '201': {
-                        description: 'Joined the room successfully',
+                        description: 'Joined room successfully',
                         content: {
                             'application/json': {
                                 schema: {
@@ -984,23 +1584,12 @@ export const swaggerDocument: OpenAPIV3.Document = {
                                     },
                                     required: ['participant'],
                                 },
-                                example: {
-                                    participant: {
-                                        id: '018e5555-6666-7777-8888-0123456789ab',
-                                        room_id: '018e1234-5678-7abc-def0-0123456789ab',
-                                        user_id: '018e0000-1111-2222-3333-0123456789ab',
-                                        screen_name: 'Bidder42',
-                                        paddle_number: 1,
-                                        joined_at: '2026-03-28T10:02:00.000Z',
-                                        is_active: true,
-                                    },
-                                },
                             },
                         },
                     },
                     '401': unauthorizedResponse,
                     '409': {
-                        description: 'The authenticated user has already joined this room',
+                        description: 'User has already joined this room',
                         content: {
                             'application/json': {
                                 schema: { $ref: '#/components/schemas/Error' },
@@ -1015,7 +1604,6 @@ export const swaggerDocument: OpenAPIV3.Document = {
             get: {
                 tags: ['Participants'],
                 summary: 'List active participants in a room',
-                description: 'Returns all participants whose `is_active` flag is true.',
                 security: [{ bearerAuth: [] }],
                 parameters: [
                     {
@@ -1050,13 +1638,11 @@ export const swaggerDocument: OpenAPIV3.Document = {
             },
         },
 
-        '/rooms/{roomId}/participants/me': {
+        '/api/rooms/{roomId}/participants/me': {
             delete: {
                 tags: ['Participants'],
                 summary: 'Leave an auction room',
-                description:
-                    'Sets the caller\'s participant record to `is_active: false`. ' +
-                    'Idempotent — succeeds even if the user was never in the room.',
+                description: 'Sets the caller\'s participant record to `is_active: false`. This operation is idempotent.',
                 security: [{ bearerAuth: [] }],
                 parameters: [
                     {
@@ -1069,7 +1655,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
                 ],
                 responses: {
                     '200': {
-                        description: 'Left the room',
+                        description: 'Left room successfully',
                         content: {
                             'application/json': {
                                 schema: { $ref: '#/components/schemas/Message' },
@@ -1083,14 +1669,13 @@ export const swaggerDocument: OpenAPIV3.Document = {
             },
         },
 
-        '/rooms/{roomId}/bids': {
+        '/api/rooms/{roomId}/bids': {
             post: {
                 tags: ['Bids'],
                 summary: 'Place a bid in a room',
                 description:
-                    'Places a bid on behalf of the authenticated user. ' +
-                    'The room must be `active`, the caller must be an active participant, ' +
-                    'and the bid amount must exceed the current highest valid bid.',
+                    'Places a bid on behalf of the authenticated user. The room must be active, ' +
+                    'the caller must be an active participant, and the amount must exceed the current highest valid bid.',
                 security: [{ bearerAuth: [] }],
                 parameters: [
                     {
@@ -1122,23 +1707,12 @@ export const swaggerDocument: OpenAPIV3.Document = {
                                     },
                                     required: ['bid'],
                                 },
-                                example: {
-                                    bid: {
-                                        id: '018e9999-aaaa-7bbb-cccc-0123456789ab',
-                                        room_id: '018e1234-5678-7abc-def0-0123456789ab',
-                                        participant_id: '018e5555-6666-7777-8888-0123456789ab',
-                                        amount: '250.00',
-                                        source: 'typed',
-                                        created_at: '2026-03-28T10:10:00.000Z',
-                                        is_valid: true,
-                                    },
-                                },
                             },
                         },
                     },
                     '401': unauthorizedResponse,
                     '403': {
-                        description: 'Caller is not an active participant in this room',
+                        description: 'Caller is not a participant in this room',
                         content: {
                             'application/json': {
                                 schema: { $ref: '#/components/schemas/Error' },
@@ -1156,17 +1730,21 @@ export const swaggerDocument: OpenAPIV3.Document = {
                         },
                     },
                     '422': {
-                        description: 'Room is not active, or bid amount does not exceed the current highest bid, or request body failed schema validation',
+                        description: 'Validation failed, room is not active, or bid amount is too low',
                         content: {
                             'application/json': {
                                 schema: { $ref: '#/components/schemas/Error' },
                                 examples: {
+                                    validation: {
+                                        summary: 'Request body validation failed',
+                                        value: { error: 'Validation failed' },
+                                    },
                                     roomNotActive: {
                                         summary: 'Room is not active',
                                         value: { error: 'Room is not active' },
                                     },
                                     bidTooLow: {
-                                        summary: 'Bid too low',
+                                        summary: 'Bid amount too low',
                                         value: { error: 'Bid amount must exceed the current highest bid' },
                                     },
                                 },
@@ -1179,7 +1757,6 @@ export const swaggerDocument: OpenAPIV3.Document = {
             get: {
                 tags: ['Bids'],
                 summary: 'List bids in a room',
-                description: 'Returns all bids for the room ordered by `created_at` descending (most recent first).',
                 security: [{ bearerAuth: [] }],
                 parameters: [
                     {
@@ -1209,61 +1786,6 @@ export const swaggerDocument: OpenAPIV3.Document = {
                         },
                     },
                     '401': unauthorizedResponse,
-                    '500': internalErrorResponse,
-                },
-            },
-        },
-
-        '/auth/reset-password': {
-            post: {
-                tags: ['Auth'],
-                summary: 'Reset password using the emailed token',
-                description:
-                    'Resets the user\'s password. Requires the email address, the reset token from ' +
-                    'the password reset email, and the new desired password. ' +
-                    'Consumes the token and invalidates any other outstanding reset tokens for that user.',
-                requestBody: {
-                    required: true,
-                    content: {
-                        'application/json': {
-                            schema: { $ref: '#/components/schemas/ResetPasswordRequest' },
-                            example: {
-                                email: 'jane@example.com',
-                                token: 'a1b2c3d4e5f6…',
-                                new_password: 'newpassword456',
-                            },
-                        },
-                    },
-                },
-                responses: {
-                    '200': {
-                        description: 'Password reset successfully',
-                        content: {
-                            'application/json': {
-                                schema: { $ref: '#/components/schemas/Message' },
-                                example: { message: 'Password has been reset. Please log in.' },
-                            },
-                        },
-                    },
-                    '400': {
-                        description: 'Invalid or expired reset token, or email/token mismatch',
-                        content: {
-                            'application/json': {
-                                schema: { $ref: '#/components/schemas/Error' },
-                                example: { error: 'Invalid or expired reset link' },
-                            },
-                        },
-                    },
-                    '422': validationErrorResponse,
-                    '429': {
-                        description: 'Too many reset attempts — rate limit exceeded',
-                        content: {
-                            'application/json': {
-                                schema: { $ref: '#/components/schemas/Error' },
-                                example: { error: 'Too many requests, please try again later.' },
-                            },
-                        },
-                    },
                     '500': internalErrorResponse,
                 },
             },

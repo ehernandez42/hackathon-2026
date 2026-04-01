@@ -31,7 +31,7 @@ const router = Router()
 router.post(
     '/',
     authenticate,
-    requireRole('auctioneer', 'admin'),
+    requireRole('seller', 'admin'),
     async (_req: Request, res: Response): Promise<void> => {
         const room = await createRoom()
         res.status(201).json({ room })
@@ -68,7 +68,7 @@ router.get(
 router.patch(
     '/:roomId/activate',
     authenticate,
-    requireRole('auctioneer', 'admin'),
+    requireRole('seller', 'admin'),
     async (req: RoomRequest, res: Response): Promise<void> => {
         try {
             const room = await activateRoom(req.params.roomId)
@@ -86,7 +86,7 @@ router.patch(
 router.patch(
     '/:roomId/close',
     authenticate,
-    requireRole('auctioneer', 'admin'),
+    requireRole('seller', 'admin'),
     validate(CloseRoomSchema),
     async (req: RoomRequest, res: Response): Promise<void> => {
         try {

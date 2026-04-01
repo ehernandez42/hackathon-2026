@@ -4,9 +4,10 @@ import {
     Selectable,
 } from 'kysely'
 
-export type UserRole = 'user' | 'auctioneer' | 'admin'
+export type UserRole = 'buyer' | 'seller' | 'admin'
 export type RoomStatus = 'waiting' | 'active' | 'closed'
 export type BidSource = 'button' | 'typed' | 'voice'
+export type SellerApplicationStatus = 'pending' | 'approved' | 'rejected'
 
 export interface UsersTable {
     id: Generated<string>
@@ -24,6 +25,29 @@ export interface PasswordResetTokensTable {
     expires_at: ColumnType<Date, Date | string, Date | string>
     used_at: ColumnType<Date | null, Date | string | undefined, Date | string | null>
     created_at: ColumnType<Date, string | undefined, never>
+}
+
+export interface SellerApplicationsTable {
+    id: Generated<string>
+    user_id: string
+    full_name: string
+    date_of_birth: string
+    address_line1: string
+    address_line2: ColumnType<string | null, string | null | undefined, string | null>
+    city: string
+    state: string
+    postal_code: string
+    country: string
+    phone: string
+    attested_name: string
+    accepted_terms: ColumnType<boolean, boolean | undefined, boolean>
+    status: ColumnType<SellerApplicationStatus, SellerApplicationStatus | undefined, SellerApplicationStatus>
+    rejection_reason: ColumnType<string | null, string | null | undefined, string | null>
+    submitted_at: ColumnType<Date, string | undefined, Date | string>
+    updated_at: ColumnType<Date, string | undefined, Date | string>
+    reviewed_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>
+    reviewed_by_user_id: ColumnType<string | null, string | null | undefined, string | null>
+    attested_at: ColumnType<Date, string | undefined, Date | string>
 }
 
 export interface RoomsTable {
@@ -59,6 +83,7 @@ export interface BidsTable {
 export interface Database {
     users: UsersTable
     password_reset_tokens: PasswordResetTokensTable
+    seller_applications: SellerApplicationsTable
     rooms: RoomsTable
     participants: ParticipantsTable
     bids: BidsTable
@@ -66,6 +91,7 @@ export interface Database {
 
 export type User = Selectable<UsersTable>
 export type PasswordResetToken = Selectable<PasswordResetTokensTable>
+export type SellerApplication = Selectable<SellerApplicationsTable>
 export type Room = Selectable<RoomsTable>
 export type Participant = Selectable<ParticipantsTable>
 export type Bid = Selectable<BidsTable>

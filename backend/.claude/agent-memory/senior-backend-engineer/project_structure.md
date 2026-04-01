@@ -58,9 +58,29 @@ Express + Kysely + Postgres + TypeScript backend.
 - `swagger-ui-express` serves the UI at `GET /api-docs`
 - Helmet CSP is relaxed only for the `/api-docs` path (inline scripts needed by Swagger UI); all other routes use the default strict policy
 
+## WebSocket layer (added 2026-03-29)
+
+- `src/ws/handler.ts` — `attachWebSocketServer(httpServer)`: WS server on `/ws?token=JWT`; routes join_room, leave_room, place_bid, ping
+- `src/ws/rooms.ts` — In-memory `Map<roomId, RoomState>`; participant management; broadcast helpers; `getAllRooms()` for disconnect cleanup
+- `src/ws/auction.ts` — 1s setInterval countdown, bid validation, anti-sniping (15s reset), `startAuction`, `finalizeAuction`
+- `src/services/elevenlabs.ts` — ElevenLabs streaming TTS proxy; `speakToRoom(state, text)` no-ops if `config.elevenlabs.apiKey` is empty
+- `src/services/narration.ts` — Auctioneer text generators for start/bid/countdown/end events
+- `src/types.ts` — Shared types: `RoomState`, `ClientMessage`, `ServerMessage`, `ConnectedParticipant`, `HighestBidder`
+
+### Key WS integration notes
+- `attachWebSocketServer(server)` called in `src/index.ts` after `app.listen()`
+- JWT validated on the HTTP upgrade handshake (query param `?token=`)
+- Screen name resolved from DB `participants` table on `join_room` (JWT only carries userId)
+- `closeRoom(roomId, winningBidId)` requires the bid ID — stored in `state.highestBidder.bidId`
+- Auction auto-starts when DB room status is `'active'` and memory state is `'waiting'` (handles reconnects)
+- Room cleanup: 5-min `setTimeout` after auction ends or all participants leave (non-active room)
+- `ws` and `@types/ws` installed as dependencies
+
 ## Environment variables required
 
 - DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD
 - ACCESS_TOKEN_SECRET, REFRESH_TOKEN_SECRET (≥256-bit random)
 - SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, EMAIL_FROM
 - FRONTEND_URL, ALLOWED_ORIGINS (comma-separated), NODE_ENV
+- ELEVENLABS_API_KEY (optional), ELEVENLABS_VOICE_ID (default: 21m00Tcm4TlvDq8ikWAM)
+- DEFAULT_AUCTION_DURATION (default: 120s), MIN_BID_INCREMENT (default: 5), ANTI_SNIPE_SECONDS (default: 15)

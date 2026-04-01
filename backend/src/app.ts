@@ -5,6 +5,7 @@ import swaggerUi from 'swagger-ui-express'
 import { config } from './config'
 import { authRouter } from './auth/routes'
 import { auctionRoomRouter } from './auction-rooms/routes'
+import { sellerApplicationRouter } from './seller-applications/routes'
 import { swaggerDocument } from './swagger'
 
 const app = express()
@@ -42,7 +43,7 @@ app.use(express.json())
 app.use(cookieParser())
 
 // Health check
-app.get('/health', (_req: Request, res: Response): void => {
+app.get('/api/health', (_req: Request, res: Response): void => {
     res.json({ status: 'ok' })
 })
 
@@ -50,10 +51,13 @@ app.get('/health', (_req: Request, res: Response): void => {
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument))
 
 // Auth routes
-app.use('/auth', authRouter)
+app.use('/api/auth', authRouter)
+
+// Seller application routes
+app.use('/api/seller-applications', sellerApplicationRouter)
 
 // Auction room routes
-app.use('/rooms', auctionRoomRouter)
+app.use('/api/rooms', auctionRoomRouter)
 
 // 404 handler
 app.use((_req: Request, res: Response): void => {

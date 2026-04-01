@@ -83,6 +83,11 @@ router.post('/refresh', async (req: Request, res: Response): Promise<void> => {
             res.status(401).json({ error: 'Invalid or expired refresh token' })
             return
         }
+        if (err instanceof UserNotFoundError) {
+            clearRefreshTokenCookie(res)
+            res.status(401).json({ error: 'Invalid or expired refresh token' })
+            return
+        }
         throw err
     }
 })

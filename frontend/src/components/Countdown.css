@@ -1,0 +1,80 @@
+.countdown {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 16px 24px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 2px solid var(--border);
+  transition: border-color 0.3s, background-color 0.3s;
+}
+
+.countdown__status-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.countdown__time {
+  font-size: clamp(2.5rem, 6vw, 4rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--text-primary);
+  transition: color 0.3s;
+}
+
+.countdown__urgency-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--danger);
+  animation: urgency-pulse 0.6s ease-in-out infinite alternate;
+}
+
+/* Urgency state */
+.countdown--urgent {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+  animation: urgency-border-pulse 0.6s ease-in-out infinite alternate;
+}
+
+.countdown--urgent .countdown__time {
+  color: var(--danger);
+  animation: urgency-pulse 0.6s ease-in-out infinite alternate;
+}
+
+.countdown--urgent .countdown__status-label {
+  color: var(--danger);
+}
+
+/* Ended state */
+.countdown--ended .countdown__time {
+  color: var(--text-muted);
+  font-size: clamp(2rem, 5vw, 3rem);
+}
+
+/* Waiting state */
+.countdown--waiting .countdown__time {
+  color: var(--text-muted);
+}
+
+@keyframes urgency-pulse {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.7;
+  }
+}
+
+@keyframes urgency-border-pulse {
+  from {
+    box-shadow: 0 0 0 0 transparent;
+  }
+  to {
+    box-shadow: 0 0 0 6px var(--danger-glow);
+  }
+}
