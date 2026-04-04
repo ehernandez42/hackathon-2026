@@ -1,45 +1,15 @@
 import type WebSocket from 'ws'
-
-// --- Participant identity attached to a WebSocket connection ---
+import type { AuctionTranscriptEntry, RoomStatus } from './db/types'
 
 export interface ConnectedParticipant {
     userId: string
     username: string
 }
 
-// --- In-memory room state ---
-
-export interface AuctionItem {
-    name: string
-    description: string
-    imageUrl?: string
+export interface AuctionSocketState {
+    roomId: string
+    participant: ConnectedParticipant
 }
-
-export interface HighestBidder {
-    userId: string
-    username: string
-    bidId: string
-}
-
-export type RoomPhase = 'waiting' | 'active' | 'ended'
-
-export interface RoomState {
-    id: string
-    item: AuctionItem
-    participants: Map<WebSocket, ConnectedParticipant>
-    currentBid: number
-    highestBidder: HighestBidder | null
-    startingPrice: number
-    minIncrement: number
-    timeRemaining: number
-    status: RoomPhase
-    timerInterval: ReturnType<typeof setInterval> | null
-    cleanupTimeout: ReturnType<typeof setTimeout> | null
-    /** Last bid timestamp per userId for rate-limiting */
-    lastBidAt: Map<string, number>
-}
-
-// --- WebSocket message shapes (Client → Server) ---
 
 export interface JoinRoomMessage {
     type: 'join_room'
@@ -57,6 +27,22 @@ export interface PlaceBidMessage {
     amount: number
 }
 
+export interface AuctionSubscribeMessage {
+    type: 'auction:subscribe'
+    roomId: string
+}
+
+export interface AuctionUnsubscribeMessage {
+    type: 'auction:unsubscribe'
+    roomId: string
+}
+
+export interface BidPlaceMessage {
+    type: 'bid:place'
+    roomId: string
+    amountCents: number
+}
+
 export interface PingMessage {
     type: 'ping'
 }
@@ -65,18 +51,86 @@ export type ClientMessage =
     | JoinRoomMessage
     | LeaveRoomMessage
     | PlaceBidMessage
+    | AuctionSubscribeMessage
+    | AuctionUnsubscribeMessage
+    | BidPlaceMessage
     | PingMessage
 
-// --- WebSocket message shapes (Server → Client) ---
-
-export interface RoomStateMessage {
-    type: 'room_state'
+export interface AuctionStateMessage {
+    type: 'auction:state'
+    room: {
+        id: string
+        title: string
+        description: string
+        status: RoomStatus
+        startingPriceCents: number
+        currentPriceCents: number
+        bidCount: number
+        endTime: string | null
+    }
+    leadingBidder: { userId: string; displayName: string } | null
     participants: Array<{ userId: string; username: string }>
-    currentBid: number
-    highestBidder: { userId: string; username: string } | null
-    timeRemaining: number
-    item: AuctionItem
-    status: RoomPhase
+    transcript: Array<{
+        id: string
+        entryType: string
+        content: string
+        audioUrl: string | null
+        sequenceNumber: number
+        createdAt: string
+    }>
+}
+
+export interface AuctionUpdateMessage {
+    type: 'auction:update'
+    roomId: string
+    currentPriceCents: number
+    bidCount: number
+    endTime: string
+    leadingBidder: { userId: string; displayName: string } | null
+}
+
+export interface BidAcceptedMessage {
+    type: 'bid:accepted'
+    roomId: string
+    bid: {
+        id: string
+        userId: string
+        displayName: string
+        amountCents: number
+        createdAt: string
+    }
+    room: {
+        currentPriceCents: number
+        bidCount: number
+        endTime: string
+        status: 'active' | 'closed'
+    }
+}
+
+export interface BidRejectedMessage {
+    type: 'bid:rejected'
+    roomId: string
+    reason: string
+}
+
+export interface AuctionNarrationMessage {
+    type: 'auction:narration'
+    roomId: string
+    entry: {
+        id: string
+        entryType: string
+        content: string
+        audioUrl: string | null
+        sequenceNumber: number
+        createdAt: string
+    }
+}
+
+export interface AuctionClosedMessage {
+    type: 'auction:closed'
+    roomId: string
+    winner: { userId: string | null; displayName: string | null } | null
+    finalPriceCents: number
 }
 
 export interface ParticipantJoinedMessage {
@@ -91,38 +145,6 @@ export interface ParticipantLeftMessage {
     username: string
 }
 
-export interface NewBidMessage {
-    type: 'new_bid'
-    userId: string
-    username: string
-    amount: number
-    timeRemaining: number
-}
-
-export interface BidRejectedMessage {
-    type: 'bid_rejected'
-    reason: string
-}
-
-export interface CountdownTickMessage {
-    type: 'countdown_tick'
-    timeRemaining: number
-}
-
-export interface AuctionStartMessage {
-    type: 'auction_start'
-    item: AuctionItem
-    startingPrice: number
-    duration: number
-}
-
-export interface AuctionEndMessage {
-    type: 'auction_end'
-    winner: { userId: string; username: string } | null
-    winningBid: number
-    item: AuctionItem
-}
-
 export interface PongMessage {
     type: 'pong'
 }
@@ -133,13 +155,28 @@ export interface ErrorMessage {
 }
 
 export type ServerMessage =
-    | RoomStateMessage
+    | AuctionStateMessage
+    | AuctionUpdateMessage
+    | BidAcceptedMessage
+    | BidRejectedMessage
+    | AuctionNarrationMessage
+    | AuctionClosedMessage
     | ParticipantJoinedMessage
     | ParticipantLeftMessage
-    | NewBidMessage
-    | BidRejectedMessage
-    | CountdownTickMessage
-    | AuctionStartMessage
-    | AuctionEndMessage
     | PongMessage
     | ErrorMessage
+
+export interface RoomSubscription {
+    sockets: Map<WebSocket, ConnectedParticipant>
+}
+
+export function toTranscriptPayload(entry: AuctionTranscriptEntry): AuctionStateMessage['transcript'][number] {
+    return {
+        id: entry.id,
+        entryType: entry.entry_type,
+        content: entry.content,
+        audioUrl: entry.audio_url,
+        sequenceNumber: entry.sequence_number,
+        createdAt: entry.created_at.toISOString(),
+    }
+}

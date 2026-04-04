@@ -1,12 +1,20 @@
-import type { AuctionItem, HighestBidder } from '../types'
+import { formatCents } from './currency'
 
-export function narrateAuctionStart(item: AuctionItem, startingPrice: number): string {
-    return `Welcome to the auction! Today's item is ${item.name}. Bidding starts at ${formatCurrency(startingPrice)}. Let's begin!`
+interface AuctionItemNarration {
+    name: string
 }
 
-export function narrateNewBid(username: string, amount: number, increment: number): string {
-    const next = amount + increment
-    return `${username} bids ${formatCurrency(amount)}! Do I hear ${formatCurrency(next)}?`
+interface WinnerNarration {
+    username: string
+}
+
+export function narrateAuctionStart(item: AuctionItemNarration, startingPriceCents: number): string {
+    return `Welcome to the auction! Today's item is ${item.name}. Bidding starts at ${formatCents(startingPriceCents)}. Let's begin!`
+}
+
+export function narrateNewBid(username: string, amountCents: number, incrementCents: number): string {
+    const next = amountCents + incrementCents
+    return `${username} bids ${formatCents(amountCents)}! Do I hear ${formatCents(next)}?`
 }
 
 export function narrateCountdownWarning(secondsRemaining: number): string {
@@ -16,13 +24,9 @@ export function narrateCountdownWarning(secondsRemaining: number): string {
     return `Going once... going twice... thirty seconds remaining!`
 }
 
-export function narrateAuctionEnd(winner: HighestBidder | null, amount: number, item: AuctionItem): string {
+export function narrateAuctionEnd(winner: WinnerNarration | null, amountCents: number, _item: AuctionItemNarration): string {
     if (!winner) {
         return `No takers? The item has been passed.`
     }
-    return `Sold to ${winner.username} for ${formatCurrency(amount)}! Congratulations!`
-}
-
-function formatCurrency(amount: number): string {
-    return `$${amount.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
+    return `Sold to ${winner.username} for ${formatCents(amountCents)}! Congratulations!`
 }

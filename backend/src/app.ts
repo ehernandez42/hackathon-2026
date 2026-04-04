@@ -1,4 +1,5 @@
 import express, { type Request, type Response, type NextFunction } from 'express'
+import path from 'node:path'
 import helmet from 'helmet'
 import cookieParser from 'cookie-parser'
 import swaggerUi from 'swagger-ui-express'
@@ -41,9 +42,10 @@ app.use((req: Request, res: Response, next: NextFunction): void => {
 // Body parsing
 app.use(express.json())
 app.use(cookieParser())
+app.use('/static/audio', express.static(path.join(process.cwd(), 'generated', 'audio')))
 
 // Health check
-app.get('/api/health', (_req: Request, res: Response): void => {
+app.get('/health', (_req: Request, res: Response): void => {
     res.json({ status: 'ok' })
 })
 
@@ -51,13 +53,13 @@ app.get('/api/health', (_req: Request, res: Response): void => {
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument))
 
 // Auth routes
-app.use('/api/auth', authRouter)
+app.use('/auth', authRouter)
 
 // Seller application routes
-app.use('/api/seller-applications', sellerApplicationRouter)
+app.use('/seller-applications', sellerApplicationRouter)
 
 // Auction room routes
-app.use('/api/rooms', auctionRoomRouter)
+app.use('/rooms', auctionRoomRouter)
 
 // 404 handler
 app.use((_req: Request, res: Response): void => {

@@ -1,6 +1,19 @@
 import { sql } from 'kysely'
 import { appDb } from '../db/index'
-import type { Room, Participant, Bid, RoomStatus, BidSource } from '../db/types'
+import type {
+    Room,
+    Participant,
+    Bid,
+    RoomStatus,
+    BidSource,
+} from '../db/types'
+import {
+    activateRoom as activateRoomRecord,
+    closeRoom as closeAuctionRoom,
+    getLeadingBidId,
+    placeBid as placeAuctionBid,
+} from '../services/biddingService'
+import { decimalStringToCents } from '../services/currency'
 
 export class RoomNotFoundError extends Error {
     constructor() {
@@ -37,6 +50,27 @@ export class BidTooLowError extends Error {
     }
 }
 
+export class AuctionExpiredError extends Error {
+    constructor() {
+        super('Auction has expired')
+        this.name = 'AuctionExpiredError'
+    }
+}
+
+export class AlreadyHighestBidderError extends Error {
+    constructor() {
+        super('You are already the highest bidder')
+        this.name = 'AlreadyHighestBidderError'
+    }
+}
+
+export class BidRateLimitedError extends Error {
+    constructor() {
+        super('You are bidding too quickly')
+        this.name = 'BidRateLimitedError'
+    }
+}
+
 export async function createRoom(): Promise<Room> {
     const room = await appDb
         .insertInto('rooms')
@@ -68,17 +102,11 @@ export async function listRooms(status?: RoomStatus): Promise<Room[]> {
         query = query.where('status', '=', status)
     }
 
-    return query.execute()
+    return query.orderBy('created_at', 'desc').execute()
 }
 
 export async function activateRoom(roomId: string): Promise<Room> {
-    const room = await appDb
-        .updateTable('rooms')
-        .set({ status: 'active' })
-        .where('id', '=', roomId)
-        .where('status', '=', 'waiting')
-        .returningAll()
-        .executeTakeFirst()
+    const room = await activateRoomRecord(roomId)
 
     if (!room) {
         throw new RoomNotFoundError()
@@ -132,6 +160,7 @@ export async function getParticipants(roomId: string): Promise<Participant[]> {
         .selectAll()
         .where('room_id', '=', roomId)
         .where('is_active', '=', true)
+        .orderBy('paddle_number', 'asc')
         .execute()
 }
 
@@ -141,66 +170,39 @@ export async function placeBid(
     amount: string,
     source: BidSource,
 ): Promise<Bid> {
-    return appDb.transaction().execute(async (trx) => {
-        const room = await trx
-            .selectFrom('rooms')
-            .select(['id', 'status', 'first_bid_at'])
-            .where('id', '=', roomId)
-            .executeTakeFirst()
-
-        if (!room) {
-            throw new RoomNotFoundError()
-        }
-
-        if (room.status !== 'active') {
-            throw new RoomNotActiveError()
-        }
-
-        const participant = await trx
-            .selectFrom('participants')
-            .select(['id'])
-            .where('room_id', '=', roomId)
-            .where('user_id', '=', userId)
-            .where('is_active', '=', true)
-            .executeTakeFirst()
-
-        if (!participant) {
-            throw new NotAParticipantError()
-        }
-
-        const currentMax = await trx
-            .selectFrom('bids')
-            .select(trx.fn.max('amount').as('max_amount'))
-            .where('room_id', '=', roomId)
-            .where('is_valid', '=', true)
-            .executeTakeFirst()
-
-        const maxAmount = currentMax?.max_amount ? parseFloat(currentMax.max_amount) : 0
-        if (parseFloat(amount) <= maxAmount) {
-            throw new BidTooLowError()
-        }
-
-        const bid = await trx
-            .insertInto('bids')
-            .values({
-                room_id: roomId,
-                participant_id: participant.id,
-                amount,
-                source,
-            })
-            .returningAll()
-            .executeTakeFirstOrThrow()
-
-        if (!room.first_bid_at) {
-            await trx
-                .updateTable('rooms')
-                .set({ first_bid_at: new Date() })
-                .where('id', '=', roomId)
-                .execute()
-        }
-
-        return bid
+    const result = await placeAuctionBid({
+        roomId,
+        userId,
+        amountCents: decimalStringToCents(amount),
+        source,
     })
+
+    if (!result.success) {
+        switch (result.reason) {
+            case 'room_not_found':
+                throw new RoomNotFoundError()
+            case 'auction_not_active':
+                throw new RoomNotActiveError()
+            case 'auction_expired':
+                throw new AuctionExpiredError()
+            case 'not_a_participant':
+                throw new NotAParticipantError()
+            case 'bid_too_low':
+                throw new BidTooLowError()
+            case 'already_highest':
+                throw new AlreadyHighestBidderError()
+            case 'rate_limited':
+                throw new BidRateLimitedError()
+        }
+    }
+
+    const bid = await appDb
+        .selectFrom('bids')
+        .selectAll()
+        .where('id', '=', result.bid.id)
+        .executeTakeFirstOrThrow()
+
+    return bid
 }
 
 export async function getBids(roomId: string): Promise<Bid[]> {
@@ -212,36 +214,21 @@ export async function getBids(roomId: string): Promise<Bid[]> {
         .execute()
 }
 
-export async function closeRoom(roomId: string, winningBidId: string): Promise<Room> {
-    return appDb.transaction().execute(async (trx) => {
-        const bid = await trx
-            .selectFrom('bids')
-            .select(['id', 'participant_id', 'room_id'])
-            .where('id', '=', winningBidId)
-            .executeTakeFirst()
-
-        if (!bid || bid.room_id !== roomId) {
+export async function closeRoom(roomId: string, winningBidId?: string): Promise<Room> {
+    if (winningBidId) {
+        const leadingBidId = await getLeadingBidId(roomId)
+        if (leadingBidId !== winningBidId) {
             throw new RoomNotFoundError()
         }
+    }
 
-        const room = await trx
-            .updateTable('rooms')
-            .set({
-                status: 'closed',
-                closed_at: new Date(),
-                winning_bid_id: winningBidId,
-                winner_participant_id: bid.participant_id,
-            })
-            .where('id', '=', roomId)
-            .returningAll()
-            .executeTakeFirst()
+    const room = await closeAuctionRoom(roomId)
 
-        if (!room) {
-            throw new RoomNotFoundError()
-        }
+    if (!room) {
+        throw new RoomNotFoundError()
+    }
 
-        return room
-    })
+    return room
 }
 
 function isUniqueViolation(err: unknown): boolean {

@@ -1,6 +1,7 @@
 import { app } from './app'
 import { config } from './config'
 import { attachWebSocketServer } from './ws/handler'
+import { initializeAuctionRuntime } from './services/runtime'
 
 process.on('uncaughtException', (err) => {
     console.error('Uncaught exception:', err)
@@ -16,6 +17,7 @@ const server = app.listen(config.port, () => {
     console.log(`Server running on port ${config.port} [${config.nodeEnv}]`)
 })
 
+initializeAuctionRuntime()
 attachWebSocketServer(server)
 
 const shutdown = (): void => {

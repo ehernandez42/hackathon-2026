@@ -47,6 +47,21 @@ export const config = {
         antiSnipeSeconds: Number(process.env.ANTI_SNIPE_SECONDS ?? 15),
     },
 
+    auctionRuntime: {
+        minBidIncrementCents: Number(process.env.MIN_BID_INCREMENT_CENTS ?? (Number(process.env.MIN_BID_INCREMENT ?? 5) * 100)),
+        antiSnipeWindowSeconds: Number(process.env.ANTI_SNIPE_WINDOW_SECONDS ?? 30),
+        antiSnipeExtensionSeconds: Number(process.env.ANTI_SNIPE_EXTENSION_SECONDS ?? 30),
+        goingOnceAtSeconds: Number(process.env.GOING_ONCE_AT_SECONDS ?? 30),
+        goingTwiceAtSeconds: Number(process.env.GOING_TWICE_AT_SECONDS ?? 15),
+        narratorDebounceMs: Number(process.env.NARRATOR_DEBOUNCE_MS ?? 2000),
+        narratorMaxContextBids: Number(process.env.NARRATOR_MAX_CONTEXT_BIDS ?? 8),
+        narratorMaxRecentTranscript: Number(process.env.NARRATOR_MAX_RECENT_TRANSCRIPT ?? 8),
+        bidRateLimitPerSecond: Number(process.env.BID_RATE_LIMIT_PER_SECOND ?? 1),
+        ttsVoiceId: process.env.TTS_VOICE_ID ?? process.env.ELEVENLABS_VOICE_ID ?? '21m00Tcm4TlvDq8ikWAM',
+        ttsModel: process.env.TTS_MODEL ?? 'eleven_turbo_v2',
+        transcriptAudioBaseUrl: process.env.TRANSCRIPT_AUDIO_BASE_URL ?? `http://localhost:${Number(process.env.PORT ?? 3000)}/static/audio`,
+    },
+
     frontendUrl: process.env.FRONTEND_URL ?? 'http://localhost:5173',
 
     allowedOrigins: (process.env.ALLOWED_ORIGINS ?? 'http://localhost:5173')

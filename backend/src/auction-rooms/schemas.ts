@@ -5,8 +5,11 @@ export const JoinRoomSchema = z.object({
 })
 
 export const PlaceBidSchema = z.object({
-    amount: z.string().regex(/^\d+(\.\d{1,2})?$/, 'Amount must be a valid decimal number'),
+    amount: z.string().regex(/^\d+(\.\d{1,2})?$/, 'Amount must be a valid decimal number').optional(),
+    amount_cents: z.int().positive('amount_cents must be a positive integer').optional(),
     source: z.enum(['button', 'typed', 'voice'], { error: 'Source must be one of: button, typed, voice' }),
+}).refine((value) => Boolean(value.amount || value.amount_cents), {
+    message: 'Either amount or amount_cents is required',
 })
 
 export const CloseRoomSchema = z.object({

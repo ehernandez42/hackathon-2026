@@ -7,6 +7,7 @@ import {
 export type UserRole = 'buyer' | 'seller' | 'admin'
 export type RoomStatus = 'waiting' | 'active' | 'closed'
 export type BidSource = 'button' | 'typed' | 'voice'
+export type BidStatus = 'valid' | 'outbid' | 'rejected'
 export type SellerApplicationStatus = 'pending' | 'approved' | 'rejected'
 
 export interface UsersTable {
@@ -53,6 +54,16 @@ export interface SellerApplicationsTable {
 export interface RoomsTable {
     id: Generated<string>
     status: ColumnType<RoomStatus, RoomStatus | undefined, RoomStatus>
+    title: ColumnType<string, string | undefined, string>
+    description: ColumnType<string, string | undefined, string>
+    starting_price_cents: ColumnType<number, number | undefined, number>
+    current_price_cents: ColumnType<number, number | undefined, number>
+    reserve_price_cents: ColumnType<number | null, number | null | undefined, number | null>
+    bid_count: ColumnType<number, number | undefined, number>
+    end_time: ColumnType<Date | null, Date | string | undefined, Date | string | null>
+    updated_at: ColumnType<Date, Date | string | undefined, Date | string>
+    last_bid_at: ColumnType<Date | null, Date | string | undefined, Date | string | null>
+    next_transcript_sequence: ColumnType<number, number | undefined, number>
     first_bid_at: ColumnType<Date | null, Date | string | undefined, Date | string | null>
     created_at: ColumnType<Date, string | undefined, never>
     closed_at: ColumnType<Date | null, Date | string | undefined, Date | string | null>
@@ -75,9 +86,22 @@ export interface BidsTable {
     room_id: string
     participant_id: string
     amount: ColumnType<string, string, string>
+    amount_cents: ColumnType<number, number | undefined, number>
     source: ColumnType<BidSource, BidSource, BidSource>
     created_at: ColumnType<Date, string | undefined, never>
     is_valid: ColumnType<boolean, boolean | undefined, boolean>
+    status: ColumnType<BidStatus, BidStatus | undefined, BidStatus>
+}
+
+export interface AuctionTranscriptEntriesTable {
+    id: Generated<string>
+    room_id: string
+    entry_type: string
+    content: string
+    audio_url: ColumnType<string | null, string | null | undefined, string | null>
+    sequence_number: number
+    metadata: ColumnType<Record<string, unknown>, Record<string, unknown> | undefined, Record<string, unknown>>
+    created_at: ColumnType<Date, string | undefined, never>
 }
 
 export interface Database {
@@ -87,6 +111,7 @@ export interface Database {
     rooms: RoomsTable
     participants: ParticipantsTable
     bids: BidsTable
+    auction_transcript_entries: AuctionTranscriptEntriesTable
 }
 
 export type User = Selectable<UsersTable>
@@ -95,3 +120,4 @@ export type SellerApplication = Selectable<SellerApplicationsTable>
 export type Room = Selectable<RoomsTable>
 export type Participant = Selectable<ParticipantsTable>
 export type Bid = Selectable<BidsTable>
+export type AuctionTranscriptEntry = Selectable<AuctionTranscriptEntriesTable>

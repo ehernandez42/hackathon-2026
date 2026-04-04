@@ -12,6 +12,7 @@ export const db = new Kysely<Database>({
             user: config.db.user,
             password: config.db.password,
             max: 10,
+            ssl: true
         }),
     }),
 })

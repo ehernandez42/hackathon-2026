@@ -562,7 +562,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
                 scheme: 'bearer',
                 bearerFormat: 'JWT',
                 description:
-                    'Include the access token obtained from /api/auth/login or /api/auth/refresh in the Authorization header.',
+                    'Include the access token obtained from /auth/login or /auth/refresh in the Authorization header.',
             },
         },
         schemas: {
@@ -588,7 +588,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
         },
     },
     paths: {
-        '/api/health': {
+        '/health': {
             get: {
                 tags: ['System'],
                 summary: 'Health check',
@@ -613,7 +613,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
             },
         },
 
-        '/api/auth/register': {
+        '/auth/register': {
             post: {
                 tags: ['Auth'],
                 summary: 'Register a new account',
@@ -660,7 +660,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
             },
         },
 
-        '/api/auth/login': {
+        '/auth/login': {
             post: {
                 tags: ['Auth'],
                 summary: 'Log in and obtain tokens',
@@ -738,7 +738,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
             },
         },
 
-        '/api/auth/refresh': {
+        '/auth/refresh': {
             post: {
                 tags: ['Auth'],
                 summary: 'Rotate tokens using the refresh cookie',
@@ -791,7 +791,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
             },
         },
 
-        '/api/auth/logout': {
+        '/auth/logout': {
             post: {
                 tags: ['Auth'],
                 summary: 'Log out the current session',
@@ -813,7 +813,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
             },
         },
 
-        '/api/auth/me': {
+        '/auth/me': {
             get: {
                 tags: ['Auth'],
                 summary: 'Get the currently authenticated user',
@@ -858,7 +858,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
             },
         },
 
-        '/api/auth/forgot-password': {
+        '/auth/forgot-password': {
             post: {
                 tags: ['Auth'],
                 summary: 'Request a password reset email',
@@ -902,7 +902,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
             },
         },
 
-        '/api/auth/reset-password': {
+        '/auth/reset-password': {
             post: {
                 tags: ['Auth'],
                 summary: 'Reset password using the emailed token',
@@ -957,7 +957,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
             },
         },
 
-        '/api/seller-applications': {
+        '/seller-applications': {
             post: {
                 tags: ['Seller Applications'],
                 summary: 'Submit or resubmit a seller application',
@@ -1097,7 +1097,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
             },
         },
 
-        '/api/seller-applications/me': {
+        '/seller-applications/me': {
             get: {
                 tags: ['Seller Applications'],
                 summary: 'Get the current user seller application',
@@ -1126,7 +1126,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
             },
         },
 
-        '/api/seller-applications/{applicationId}': {
+        '/seller-applications/{applicationId}': {
             get: {
                 tags: ['Seller Applications'],
                 summary: 'Get a seller application by ID',
@@ -1178,7 +1178,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
             },
         },
 
-        '/api/seller-applications/{applicationId}/approve': {
+        '/seller-applications/{applicationId}/approve': {
             patch: {
                 tags: ['Seller Applications'],
                 summary: 'Approve a seller application',
@@ -1239,7 +1239,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
             },
         },
 
-        '/api/seller-applications/{applicationId}/reject': {
+        '/seller-applications/{applicationId}/reject': {
             patch: {
                 tags: ['Seller Applications'],
                 summary: 'Reject a seller application',
@@ -1312,7 +1312,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
             },
         },
 
-        '/api/rooms': {
+        '/rooms': {
             post: {
                 tags: ['Rooms'],
                 summary: 'Create a new auction room',
@@ -1387,7 +1387,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
             },
         },
 
-        '/api/rooms/{roomId}': {
+        '/rooms/{roomId}': {
             get: {
                 tags: ['Rooms'],
                 summary: 'Get a room by ID',
@@ -1431,7 +1431,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
             },
         },
 
-        '/api/rooms/{roomId}/activate': {
+        '/rooms/{roomId}/activate': {
             patch: {
                 tags: ['Rooms'],
                 summary: 'Activate a waiting room',
@@ -1485,7 +1485,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
             },
         },
 
-        '/api/rooms/{roomId}/close': {
+        '/rooms/{roomId}/close': {
             patch: {
                 tags: ['Rooms'],
                 summary: 'Close a room and record the winning bid',
@@ -1549,7 +1549,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
             },
         },
 
-        '/api/rooms/{roomId}/participants': {
+        '/rooms/{roomId}/participants': {
             post: {
                 tags: ['Participants'],
                 summary: 'Join an auction room',
@@ -1638,7 +1638,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
             },
         },
 
-        '/api/rooms/{roomId}/participants/me': {
+        '/rooms/{roomId}/participants/me': {
             delete: {
                 tags: ['Participants'],
                 summary: 'Leave an auction room',
@@ -1669,7 +1669,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
             },
         },
 
-        '/api/rooms/{roomId}/bids': {
+        '/rooms/{roomId}/bids': {
             post: {
                 tags: ['Bids'],
                 summary: 'Place a bid in a room',

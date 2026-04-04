@@ -1,104 +1,72 @@
 import type WebSocket from 'ws'
-import type { RoomState, AuctionItem, ConnectedParticipant } from '../types'
-import { config } from '../config'
+import type { ConnectedParticipant, RoomSubscription } from '../types'
 
-const rooms = new Map<string, RoomState>()
+const subscriptions = new Map<string, RoomSubscription>()
 
-export function getRoomState(roomId: string): RoomState | undefined {
-    return rooms.get(roomId)
+export function subscribeToRoom(roomId: string, ws: WebSocket, participant: ConnectedParticipant): void {
+    const room = subscriptions.get(roomId) ?? { sockets: new Map() }
+    room.sockets.set(ws, participant)
+    subscriptions.set(roomId, room)
 }
 
-export function createRoomState(roomId: string, item: AuctionItem, startingPrice: number): RoomState {
-    const state: RoomState = {
-        id: roomId,
-        item,
-        participants: new Map(),
-        currentBid: startingPrice,
-        highestBidder: null,
-        startingPrice,
-        minIncrement: config.auction.minBidIncrement,
-        timeRemaining: config.auction.defaultDurationSeconds,
-        status: 'waiting',
-        timerInterval: null,
-        cleanupTimeout: null,
-        lastBidAt: new Map(),
+export function unsubscribeFromRoom(roomId: string, ws: WebSocket): ConnectedParticipant | undefined {
+    const room = subscriptions.get(roomId)
+    if (!room) {
+        return undefined
     }
 
-    rooms.set(roomId, state)
-    return state
-}
+    const participant = room.sockets.get(ws)
+    room.sockets.delete(ws)
 
-export function getOrCreateRoomState(roomId: string, item: AuctionItem, startingPrice: number): RoomState {
-    return rooms.get(roomId) ?? createRoomState(roomId, item, startingPrice)
-}
-
-export function addParticipant(
-    state: RoomState,
-    ws: WebSocket,
-    participant: ConnectedParticipant,
-): void {
-    state.participants.set(ws, participant)
-    cancelCleanup(state)
-}
-
-export function removeParticipant(state: RoomState, ws: WebSocket): ConnectedParticipant | undefined {
-    const participant = state.participants.get(ws)
-    state.participants.delete(ws)
-
-    if (state.participants.size === 0 && state.status !== 'active') {
-        scheduleCleanup(state)
+    if (room.sockets.size === 0) {
+        subscriptions.delete(roomId)
     }
 
     return participant
 }
 
-export function broadcastToRoom(state: RoomState, message: object): void {
+export function unsubscribeSocket(ws: WebSocket): Array<{ roomId: string; participant: ConnectedParticipant }> {
+    const removals: Array<{ roomId: string; participant: ConnectedParticipant }> = []
+
+    for (const [roomId, room] of subscriptions) {
+        const participant = room.sockets.get(ws)
+        if (!participant) {
+            continue
+        }
+
+        room.sockets.delete(ws)
+        removals.push({ roomId, participant })
+
+        if (room.sockets.size === 0) {
+            subscriptions.delete(roomId)
+        }
+    }
+
+    return removals
+}
+
+export function listRoomParticipants(roomId: string): Array<{ userId: string; username: string }> {
+    const room = subscriptions.get(roomId)
+    if (!room) {
+        return []
+    }
+
+    return Array.from(room.sockets.values()).map((participant) => ({
+        userId: participant.userId,
+        username: participant.username,
+    }))
+}
+
+export function sendToRoom(roomId: string, message: object): void {
+    const room = subscriptions.get(roomId)
+    if (!room) {
+        return
+    }
+
     const payload = JSON.stringify(message)
-    for (const [ws] of state.participants) {
+    for (const [ws] of room.sockets) {
         if (ws.readyState === ws.OPEN) {
             ws.send(payload)
         }
-    }
-}
-
-export function broadcastBinaryToRoom(state: RoomState, data: Buffer): void {
-    for (const [ws] of state.participants) {
-        if (ws.readyState === ws.OPEN) {
-            ws.send(data)
-        }
-    }
-}
-
-export function getAllRooms(): Map<string, RoomState> {
-    return rooms
-}
-
-export function deleteRoomState(roomId: string): void {
-    const state = rooms.get(roomId)
-    if (state) {
-        clearTimers(state)
-        rooms.delete(roomId)
-    }
-}
-
-function clearTimers(state: RoomState): void {
-    if (state.timerInterval) {
-        clearInterval(state.timerInterval)
-        state.timerInterval = null
-    }
-    cancelCleanup(state)
-}
-
-function scheduleCleanup(state: RoomState): void {
-    cancelCleanup(state)
-    state.cleanupTimeout = setTimeout(() => {
-        deleteRoomState(state.id)
-    }, 5 * 60 * 1000)
-}
-
-function cancelCleanup(state: RoomState): void {
-    if (state.cleanupTimeout) {
-        clearTimeout(state.cleanupTimeout)
-        state.cleanupTimeout = null
     }
 }

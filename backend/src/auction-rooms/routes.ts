@@ -19,10 +19,15 @@ import {
     AlreadyJoinedError,
     NotAParticipantError,
     BidTooLowError,
+    AuctionExpiredError,
+    AlreadyHighestBidderError,
+    BidRateLimitedError,
 } from './service'
 import type { JoinRoomInput, PlaceBidInput, CloseRoomInput } from './schemas'
 import type { Request, Response } from 'express'
 import type { RoomStatus } from '../db/types'
+import { centsToDecimalString } from '../services/currency'
+import { listTranscriptEntries, getTranscriptFullText } from '../services/transcriptService'
 
 type RoomRequest = Request<{ roomId: string }>
 
@@ -147,9 +152,10 @@ router.post(
     authenticate,
     validate(PlaceBidSchema),
     async (req: RoomRequest, res: Response): Promise<void> => {
-        const { amount, source } = req.body as PlaceBidInput
+        const { amount, amount_cents, source } = req.body as PlaceBidInput
         try {
-            const bid = await placeBid(req.params.roomId, req.userId, amount, source)
+            const bidAmount = amount ?? centsToDecimalString(amount_cents ?? 0)
+            const bid = await placeBid(req.params.roomId, req.userId, bidAmount, source)
             res.status(201).json({ bid })
         } catch (err) {
             if (err instanceof RoomNotFoundError) {
@@ -168,6 +174,18 @@ router.post(
                 res.status(422).json({ error: 'Bid amount must exceed the current highest bid' })
                 return
             }
+            if (err instanceof AuctionExpiredError) {
+                res.status(422).json({ error: 'Auction has expired' })
+                return
+            }
+            if (err instanceof AlreadyHighestBidderError) {
+                res.status(422).json({ error: 'You are already the highest bidder' })
+                return
+            }
+            if (err instanceof BidRateLimitedError) {
+                res.status(429).json({ error: 'You are bidding too quickly' })
+                return
+            }
             throw err
         }
     },
@@ -179,6 +197,24 @@ router.get(
     async (req: RoomRequest, res: Response): Promise<void> => {
         const bids = await getBids(req.params.roomId)
         res.json({ bids })
+    },
+)
+
+router.get(
+    '/:roomId/transcript',
+    authenticate,
+    async (req: RoomRequest, res: Response): Promise<void> => {
+        const transcript = await listTranscriptEntries(req.params.roomId, 100)
+        res.json({ transcript })
+    },
+)
+
+router.get(
+    '/:roomId/transcript/full-text',
+    authenticate,
+    async (req: RoomRequest, res: Response): Promise<void> => {
+        const fullText = await getTranscriptFullText(req.params.roomId)
+        res.json({ full_text: fullText })
     },
 )
 

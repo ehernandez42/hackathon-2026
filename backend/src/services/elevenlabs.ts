@@ -1,96 +1,58 @@
-import WebSocket from 'ws'
+import https from 'node:https'
 import { config } from '../config'
-import type { RoomState } from '../types'
-import { broadcastBinaryToRoom } from '../ws/rooms'
 
-const ELEVENLABS_WS_URL = `wss://api.elevenlabs.io/v1/text-to-speech/${config.elevenlabs.voiceId}/stream-input`
-
-const VOICE_SETTINGS = {
-    stability: 0.5,
-    similarity_boost: 0.8,
-    style: 0.0,
-    use_speaker_boost: false,
-}
-
-const BOS_MESSAGE = JSON.stringify({
-    text: ' ',
-    voice_settings: VOICE_SETTINGS,
-    xi_api_key: config.elevenlabs.apiKey,
-})
-
-const EOS_MESSAGE = JSON.stringify({ text: '' })
-
-/**
- * Streams text-to-speech audio for a single utterance to all participants
- * in the given room. Audio chunks arrive as binary WebSocket frames and are
- * forwarded as-is to every connected client.
- *
- * If no ElevenLabs API key is configured, or if the upstream connection
- * fails for any reason, the function resolves silently — the auction
- * continues without voice.
- */
-export async function speakToRoom(state: RoomState, text: string): Promise<void> {
+export async function synthesizeSpeech(text: string): Promise<Buffer | null> {
     if (!config.elevenlabs.apiKey) {
-        return
+        return null
     }
 
-    return new Promise<void>((resolve) => {
-        let settled = false
+    const body = JSON.stringify({
+        text,
+        model_id: config.auctionRuntime.ttsModel,
+    })
 
-        const settle = (): void => {
-            if (!settled) {
-                settled = true
-                resolve()
-            }
-        }
+    return new Promise<Buffer | null>((resolve) => {
+        const req = https.request({
+            hostname: 'api.elevenlabs.io',
+            path: `/v1/text-to-speech/${config.auctionRuntime.ttsVoiceId}`,
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Content-Length': Buffer.byteLength(body),
+                'xi-api-key': config.elevenlabs.apiKey,
+                Accept: 'audio/mpeg',
+            },
+            timeout: 15_000,
+        }, (res) => {
+            const chunks: Buffer[] = []
 
-        const ws = new WebSocket(`${ELEVENLABS_WS_URL}?model_id=eleven_turbo_v2`)
+            res.on('data', (chunk) => {
+                chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
+            })
 
-        const timeout = setTimeout(() => {
-            console.error('[ElevenLabs] Connection timeout')
-            ws.terminate()
-            settle()
-        }, 10_000)
-
-        ws.on('open', () => {
-            ws.send(BOS_MESSAGE)
-            ws.send(JSON.stringify({ text, try_trigger_generation: true }))
-            ws.send(EOS_MESSAGE)
-        })
-
-        ws.on('message', (data: WebSocket.RawData) => {
-            try {
-                if (Buffer.isBuffer(data)) {
-                    broadcastBinaryToRoom(state, data)
+            res.on('end', () => {
+                if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) {
+                    resolve(Buffer.concat(chunks))
                     return
                 }
 
-                const message = JSON.parse(data.toString()) as Record<string, unknown>
-
-                if (message['audio']) {
-                    const audioBuffer = Buffer.from(message['audio'] as string, 'base64')
-                    broadcastBinaryToRoom(state, audioBuffer)
-                }
-
-                if (message['isFinal']) {
-                    clearTimeout(timeout)
-                    ws.close()
-                    settle()
-                }
-            } catch (err) {
-                console.error('[ElevenLabs] Failed to process message:', err)
-            }
+                console.error('[ElevenLabs] TTS request failed:', res.statusCode, Buffer.concat(chunks).toString())
+                resolve(null)
+            })
         })
 
-        ws.on('error', (err) => {
-            console.error('[ElevenLabs] WebSocket error:', err)
-            clearTimeout(timeout)
-            settle()
+        req.on('timeout', () => {
+            console.error('[ElevenLabs] TTS request timed out')
+            req.destroy()
+            resolve(null)
         })
 
-        ws.on('close', () => {
-            clearTimeout(timeout)
-            settle()
+        req.on('error', (err) => {
+            console.error('[ElevenLabs] TTS request failed:', err)
+            resolve(null)
         })
+
+        req.write(body)
+        req.end()
     })
 }
