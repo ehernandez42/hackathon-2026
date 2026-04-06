@@ -9,6 +9,7 @@ export type RoomStatus = 'waiting' | 'active' | 'closed'
 export type BidSource = 'button' | 'typed' | 'voice'
 export type BidStatus = 'valid' | 'outbid' | 'rejected'
 export type SellerApplicationStatus = 'pending' | 'approved' | 'rejected'
+export type CardLotStatus = 'draft' | 'queued' | 'sold' | 'unsold'
 
 export interface UsersTable {
     id: Generated<string>
@@ -53,6 +54,7 @@ export interface SellerApplicationsTable {
 
 export interface RoomsTable {
     id: Generated<string>
+    seller_user_id: string
     status: ColumnType<RoomStatus, RoomStatus | undefined, RoomStatus>
     title: ColumnType<string, string | undefined, string>
     description: ColumnType<string, string | undefined, string>
@@ -60,7 +62,7 @@ export interface RoomsTable {
     current_price_cents: ColumnType<number, number | undefined, number>
     reserve_price_cents: ColumnType<number | null, number | null | undefined, number | null>
     bid_count: ColumnType<number, number | undefined, number>
-    end_time: ColumnType<Date | null, Date | string | undefined, Date | string | null>
+    end_time: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>
     updated_at: ColumnType<Date, Date | string | undefined, Date | string>
     last_bid_at: ColumnType<Date | null, Date | string | undefined, Date | string | null>
     next_transcript_sequence: ColumnType<number, number | undefined, number>
@@ -69,6 +71,22 @@ export interface RoomsTable {
     closed_at: ColumnType<Date | null, Date | string | undefined, Date | string | null>
     winner_participant_id: ColumnType<string | null, string | undefined, string | null>
     winning_bid_id: ColumnType<string | null, string | undefined, string | null>
+}
+
+export interface CardLotsTable {
+    id: Generated<string>
+    room_id: string
+    title: string
+    player_name: string
+    card_set: string
+    year: ColumnType<number | null, number | null | undefined, number | null>
+    card_number: ColumnType<string | null, string | null | undefined, string | null>
+    grader: ColumnType<string | null, string | null | undefined, string | null>
+    grade: ColumnType<string | null, string | null | undefined, string | null>
+    notes: ColumnType<string | null, string | null | undefined, string | null>
+    reserve_price_cents: ColumnType<number | null, number | null | undefined, number | null>
+    status: ColumnType<CardLotStatus, CardLotStatus | undefined, CardLotStatus>
+    created_at: ColumnType<Date, string | undefined, never>
 }
 
 export interface ParticipantsTable {
@@ -109,6 +127,7 @@ export interface Database {
     password_reset_tokens: PasswordResetTokensTable
     seller_applications: SellerApplicationsTable
     rooms: RoomsTable
+    card_lots: CardLotsTable
     participants: ParticipantsTable
     bids: BidsTable
     auction_transcript_entries: AuctionTranscriptEntriesTable
@@ -118,6 +137,7 @@ export type User = Selectable<UsersTable>
 export type PasswordResetToken = Selectable<PasswordResetTokensTable>
 export type SellerApplication = Selectable<SellerApplicationsTable>
 export type Room = Selectable<RoomsTable>
+export type CardLot = Selectable<CardLotsTable>
 export type Participant = Selectable<ParticipantsTable>
 export type Bid = Selectable<BidsTable>
 export type AuctionTranscriptEntry = Selectable<AuctionTranscriptEntriesTable>

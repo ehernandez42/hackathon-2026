@@ -2,7 +2,7 @@
 // Domain types — mirrored from backend, stripped of Node/server-only things
 // ---------------------------------------------------------------------------
 
-export type UserRole = 'user' | 'auctioneer' | 'admin'
+export type UserRole = 'user' | 'seller' | 'auctioneer' | 'admin'
 export type RoomStatus = 'waiting' | 'active' | 'closed'
 export type RoomPhase = 'waiting' | 'active' | 'ended'
 

@@ -2,10 +2,19 @@ import { Router } from 'express'
 import { authenticate } from '../middleware/authenticate'
 import { requireRole } from '../middleware/requireRole'
 import { validate } from '../middleware/validate'
-import { JoinRoomSchema, PlaceBidSchema, CloseRoomSchema } from './schemas'
 import {
+    AddCardLotSchema,
+    CloseRoomSchema,
+    CreateRoomSchema,
+    JoinRoomSchema,
+    PlaceBidSchema,
+} from './schemas'
+import {
+    addCardLot,
+    listCardLots,
     createRoom,
     getRoom,
+    getSellerRoomLog,
     listRooms,
     activateRoom,
     joinRoom,
@@ -22,8 +31,15 @@ import {
     AuctionExpiredError,
     AlreadyHighestBidderError,
     BidRateLimitedError,
+    RoomAccessDeniedError,
 } from './service'
-import type { JoinRoomInput, PlaceBidInput, CloseRoomInput } from './schemas'
+import type {
+    AddCardLotInput,
+    CloseRoomInput,
+    CreateRoomInput,
+    JoinRoomInput,
+    PlaceBidInput,
+} from './schemas'
 import type { Request, Response } from 'express'
 import type { RoomStatus } from '../db/types'
 import { centsToDecimalString } from '../services/currency'
@@ -37,8 +53,9 @@ router.post(
     '/',
     authenticate,
     requireRole('seller', 'admin'),
-    async (_req: Request, res: Response): Promise<void> => {
-        const room = await createRoom()
+    validate(CreateRoomSchema),
+    async (req: Request, res: Response): Promise<void> => {
+        const room = await createRoom(req.userId, req.body as CreateRoomInput)
         res.status(201).json({ room })
     },
 )
@@ -48,7 +65,11 @@ router.get(
     authenticate,
     async (req: Request, res: Response): Promise<void> => {
         const status = req.query.status as RoomStatus | undefined
-        const rooms = await listRooms(status)
+        const mine = req.query.mine === 'true'
+        const rooms = await listRooms(
+            status,
+            mine && req.userRole !== 'buyer' ? req.userId : undefined,
+        )
         res.json({ rooms })
     },
 )
@@ -76,11 +97,15 @@ router.patch(
     requireRole('seller', 'admin'),
     async (req: RoomRequest, res: Response): Promise<void> => {
         try {
-            const room = await activateRoom(req.params.roomId)
+            const room = await activateRoom(req.params.roomId, req.userId, req.userRole)
             res.json({ room })
         } catch (err) {
             if (err instanceof RoomNotFoundError) {
                 res.status(404).json({ error: 'Room not found' })
+                return
+            }
+            if (err instanceof RoomAccessDeniedError) {
+                res.status(403).json({ error: 'Forbidden' })
                 return
             }
             throw err
@@ -95,11 +120,70 @@ router.patch(
     validate(CloseRoomSchema),
     async (req: RoomRequest, res: Response): Promise<void> => {
         try {
-            const room = await closeRoom(req.params.roomId, (req.body as CloseRoomInput).winning_bid_id)
+            const room = await closeRoom(
+                req.params.roomId,
+                req.userId,
+                req.userRole,
+                (req.body as CloseRoomInput).winning_bid_id,
+            )
             res.json({ room })
         } catch (err) {
             if (err instanceof RoomNotFoundError) {
                 res.status(404).json({ error: 'Room not found or bid does not belong to this room' })
+                return
+            }
+            if (err instanceof RoomAccessDeniedError) {
+                res.status(403).json({ error: 'Forbidden' })
+                return
+            }
+            throw err
+        }
+    },
+)
+
+router.post(
+    '/:roomId/lots',
+    authenticate,
+    requireRole('seller', 'admin'),
+    validate(AddCardLotSchema),
+    async (req: RoomRequest, res: Response): Promise<void> => {
+        try {
+            const lot = await addCardLot(
+                req.params.roomId,
+                req.userId,
+                req.userRole,
+                req.body as AddCardLotInput,
+            )
+            res.status(201).json({ lot })
+        } catch (err) {
+            if (err instanceof RoomNotFoundError) {
+                res.status(404).json({ error: 'Room not found' })
+                return
+            }
+            if (err instanceof RoomAccessDeniedError) {
+                res.status(403).json({ error: 'Forbidden' })
+                return
+            }
+            throw err
+        }
+    },
+)
+
+router.get(
+    '/:roomId/lots',
+    authenticate,
+    requireRole('seller', 'admin'),
+    async (req: RoomRequest, res: Response): Promise<void> => {
+        try {
+            const lots = await listCardLots(req.params.roomId, req.userId, req.userRole)
+            res.json({ lots })
+        } catch (err) {
+            if (err instanceof RoomNotFoundError) {
+                res.status(404).json({ error: 'Room not found' })
+                return
+            }
+            if (err instanceof RoomAccessDeniedError) {
+                res.status(403).json({ error: 'Forbidden' })
                 return
             }
             throw err
@@ -215,6 +299,28 @@ router.get(
     async (req: RoomRequest, res: Response): Promise<void> => {
         const fullText = await getTranscriptFullText(req.params.roomId)
         res.json({ full_text: fullText })
+    },
+)
+
+router.get(
+    '/:roomId/logs',
+    authenticate,
+    requireRole('seller', 'admin'),
+    async (req: RoomRequest, res: Response): Promise<void> => {
+        try {
+            const logs = await getSellerRoomLog(req.params.roomId, req.userId, req.userRole)
+            res.json(logs)
+        } catch (err) {
+            if (err instanceof RoomNotFoundError) {
+                res.status(404).json({ error: 'Room not found' })
+                return
+            }
+            if (err instanceof RoomAccessDeniedError) {
+                res.status(403).json({ error: 'Forbidden' })
+                return
+            }
+            throw err
+        }
     },
 )
 

@@ -2,10 +2,12 @@ import { sql } from 'kysely'
 import { appDb } from '../db/index'
 import type {
     Room,
+    CardLot,
     Participant,
     Bid,
     RoomStatus,
     BidSource,
+    UserRole,
 } from '../db/types'
 import {
     activateRoom as activateRoomRecord,
@@ -14,6 +16,7 @@ import {
     placeBid as placeAuctionBid,
 } from '../services/biddingService'
 import { decimalStringToCents } from '../services/currency'
+import type { AddCardLotInput, CreateRoomInput } from './schemas'
 
 export class RoomNotFoundError extends Error {
     constructor() {
@@ -71,10 +74,44 @@ export class BidRateLimitedError extends Error {
     }
 }
 
-export async function createRoom(): Promise<Room> {
+export class RoomAccessDeniedError extends Error {
+    constructor() {
+        super('Forbidden')
+        this.name = 'RoomAccessDeniedError'
+    }
+}
+
+export interface SellerRoomLog {
+    room: Room
+    bids: Bid[]
+    transcript: Array<{
+        id: string
+        entry_type: string
+        content: string
+        audio_url: string | null
+        sequence_number: number
+        created_at: Date
+    }>
+    transcript_full_text: string
+}
+
+export async function createRoom(userId: string, input: CreateRoomInput): Promise<Room> {
+    const startingPriceCents = decimalStringToCents(input.starting_price)
+    const reservePriceCents = input.reserve_price === undefined
+        ? null
+        : decimalStringToCents(input.reserve_price)
+
     const room = await appDb
         .insertInto('rooms')
-        .values({})
+        .values({
+            seller_user_id: userId,
+            title: input.title.trim(),
+            description: input.description.trim(),
+            starting_price_cents: startingPriceCents,
+            current_price_cents: startingPriceCents,
+            reserve_price_cents: reservePriceCents,
+            end_time: input.end_time ? new Date(input.end_time) : null,
+        })
         .returningAll()
         .executeTakeFirstOrThrow()
 
@@ -95,17 +132,22 @@ export async function getRoom(roomId: string): Promise<Room> {
     return room
 }
 
-export async function listRooms(status?: RoomStatus): Promise<Room[]> {
+export async function listRooms(status?: RoomStatus, sellerUserId?: string): Promise<Room[]> {
     let query = appDb.selectFrom('rooms').selectAll()
 
     if (status) {
         query = query.where('status', '=', status)
     }
 
+    if (sellerUserId) {
+        query = query.where('seller_user_id', '=', sellerUserId)
+    }
+
     return query.orderBy('created_at', 'desc').execute()
 }
 
-export async function activateRoom(roomId: string): Promise<Room> {
+export async function activateRoom(roomId: string, userId: string, userRole: UserRole): Promise<Room> {
+    await assertRoomManageAccess(roomId, userId, userRole)
     const room = await activateRoomRecord(roomId)
 
     if (!room) {
@@ -164,6 +206,50 @@ export async function getParticipants(roomId: string): Promise<Participant[]> {
         .execute()
 }
 
+export async function addCardLot(
+    roomId: string,
+    userId: string,
+    userRole: UserRole,
+    input: AddCardLotInput,
+): Promise<CardLot> {
+    await assertRoomManageAccess(roomId, userId, userRole)
+
+    return appDb
+        .insertInto('card_lots')
+        .values({
+            room_id: roomId,
+            title: input.title.trim(),
+            player_name: input.player_name.trim(),
+            card_set: input.card_set.trim(),
+            year: input.year ?? null,
+            card_number: normalizeNullableString(input.card_number),
+            grader: normalizeNullableString(input.grader),
+            grade: normalizeNullableString(input.grade),
+            notes: normalizeNullableString(input.notes),
+            reserve_price_cents: input.reserve_price === undefined
+                ? null
+                : decimalStringToCents(input.reserve_price),
+            status: 'queued',
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow()
+}
+
+export async function listCardLots(
+    roomId: string,
+    userId: string,
+    userRole: UserRole,
+): Promise<CardLot[]> {
+    await assertRoomManageAccess(roomId, userId, userRole)
+
+    return appDb
+        .selectFrom('card_lots')
+        .selectAll()
+        .where('room_id', '=', roomId)
+        .orderBy('created_at', 'asc')
+        .execute()
+}
+
 export async function placeBid(
     roomId: string,
     userId: string,
@@ -214,7 +300,14 @@ export async function getBids(roomId: string): Promise<Bid[]> {
         .execute()
 }
 
-export async function closeRoom(roomId: string, winningBidId?: string): Promise<Room> {
+export async function closeRoom(
+    roomId: string,
+    userId: string,
+    userRole: UserRole,
+    winningBidId?: string,
+): Promise<Room> {
+    await assertRoomManageAccess(roomId, userId, userRole)
+
     if (winningBidId) {
         const leadingBidId = await getLeadingBidId(roomId)
         if (leadingBidId !== winningBidId) {
@@ -229,6 +322,72 @@ export async function closeRoom(roomId: string, winningBidId?: string): Promise<
     }
 
     return room
+}
+
+export async function getSellerRoomLog(
+    roomId: string,
+    userId: string,
+    userRole: UserRole,
+): Promise<SellerRoomLog> {
+    await assertRoomManageAccess(roomId, userId, userRole)
+
+    const [room, bids, transcript, transcriptLines] = await Promise.all([
+        getRoom(roomId),
+        appDb
+            .selectFrom('bids')
+            .selectAll()
+            .where('room_id', '=', roomId)
+            .orderBy('created_at', 'desc')
+            .execute(),
+        appDb
+            .selectFrom('auction_transcript_entries')
+            .selectAll()
+            .where('room_id', '=', roomId)
+            .orderBy('sequence_number', 'asc')
+            .execute(),
+        appDb
+            .selectFrom('auction_transcript_entries')
+            .select(['content'])
+            .where('room_id', '=', roomId)
+            .orderBy('sequence_number', 'asc')
+            .execute(),
+    ])
+
+    return {
+        room,
+        bids,
+        transcript,
+        transcript_full_text: transcriptLines.map((entry) => entry.content).join('\n'),
+    }
+}
+
+async function assertRoomManageAccess(
+    roomId: string,
+    userId: string,
+    userRole: UserRole,
+): Promise<void> {
+    const room = await appDb
+        .selectFrom('rooms')
+        .select(['id', 'seller_user_id'])
+        .where('id', '=', roomId)
+        .executeTakeFirst()
+
+    if (!room) {
+        throw new RoomNotFoundError()
+    }
+
+    if (userRole !== 'admin' && room.seller_user_id !== userId) {
+        throw new RoomAccessDeniedError()
+    }
+}
+
+function normalizeNullableString(value: string | undefined): string | null {
+    if (value === undefined) {
+        return null
+    }
+
+    const trimmed = value.trim()
+    return trimmed.length > 0 ? trimmed : null
 }
 
 function isUniqueViolation(err: unknown): boolean {

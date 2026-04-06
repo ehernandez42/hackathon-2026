@@ -113,6 +113,23 @@
   transition: background 0.15s;
 }
 
+.lobby__seller-btn {
+  background: var(--accent-bg);
+  border: 1px solid var(--accent-border);
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.lobby__seller-btn:hover {
+  background: var(--accent-bg-hover);
+  border-color: var(--accent);
+}
+
 .lobby__refresh-btn:hover {
   background: var(--surface-3);
 }

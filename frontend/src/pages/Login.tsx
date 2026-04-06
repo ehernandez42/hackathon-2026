@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useAuth } from '../context/AuthContext'
+import { useAuth } from '../context/useAuth'
 import type { AuthUser } from '../types'
+import { extractAuthEnvelope } from '../utils/auth'
+import { isSellerRole } from '../utils/roles'
 import './Login.css'
 
 type Mode = 'login' | 'register'
@@ -11,13 +13,15 @@ interface ApiError {
   message?: string
 }
 
+type RegistrationRole = 'user' | 'seller' | 'auctioneer'
+
 export function Login() {
   const { login } = useAuth()
   const navigate = useNavigate()
   const [mode, setMode] = useState<Mode>('login')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
-  const [role, setRole] = useState<'user' | 'auctioneer'>('user')
+  const [role, setRole] = useState<RegistrationRole>('user')
   const [password, setPassword] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
@@ -57,19 +61,23 @@ export function Login() {
           body: JSON.stringify({ email, password }),
           credentials: 'include', // sends/receives the refresh-token cookie
         })
-        const data = (await res.json()) as ApiError & {
+        const payload = (await res.json()) as ApiError & {
           accessToken?: string
           user?: AuthUser
         }
 
         if (!res.ok) {
-          setErrorMessage(data.error ?? 'Login failed')
+          setErrorMessage(payload.error ?? 'Login failed')
           return
         }
 
-        if (data.accessToken && data.user) {
-          login(data.accessToken, data.user)
-          navigate('/lobby')
+        const { accessToken, user } = extractAuthEnvelope(payload)
+
+        if (accessToken && user) {
+          login(accessToken, user)
+          navigate(isSellerRole(user.role) ? '/seller/dashboard' : '/lobby')
+        } else {
+          setErrorMessage('Login succeeded, but the auth payload was incomplete.')
         }
       }
     } catch(error) {
@@ -159,10 +167,11 @@ export function Login() {
                 id="role"
                 className="login-form__input login-form__select"
                 value={role}
-                onChange={(e) => setRole(e.target.value as 'user' | 'auctioneer')}
+                onChange={(e) => setRole(e.target.value as RegistrationRole)}
                 disabled={isLoading}
               >
                 <option value="user">Bidder</option>
+                <option value="seller">Seller</option>
                 <option value="auctioneer">Auctioneer</option>
               </select>
             </div>

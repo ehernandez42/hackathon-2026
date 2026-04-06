@@ -1,6 +1,6 @@
 import { useEffect, useCallback } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { useAuth } from '../context/AuthContext'
+import { useAuth } from '../context/useAuth'
 import { useWebSocket } from '../hooks/useWebSocket'
 import { useAuction } from '../hooks/useAuction'
 import { useAudio } from '../hooks/useAudio'

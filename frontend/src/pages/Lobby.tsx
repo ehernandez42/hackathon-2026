@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useAuth } from '../context/AuthContext'
+import { useAuth } from '../context/useAuth'
 import type { Room } from '../types'
+import { isSellerRole } from '../utils/roles'
 import './Lobby.css'
 
 interface RoomsResponse {
@@ -137,6 +138,7 @@ export function Lobby() {
   }
 
   const isAuctioneer = user?.role === 'auctioneer' || user?.role === 'admin'
+  const isSeller = isSellerRole(user?.role)
   const activeRooms = rooms.filter((r) => r.status !== 'closed')
   const closedRooms = rooms.filter((r) => r.status === 'closed')
 
@@ -164,6 +166,15 @@ export function Lobby() {
         <div className="lobby__top-bar">
           <h1 className="lobby__title">Live Auction Rooms</h1>
           <div className="lobby__actions">
+            {isSeller && (
+              <button
+                type="button"
+                className="lobby__seller-btn"
+                onClick={() => navigate('/seller/dashboard')}
+              >
+                Seller Dashboard
+              </button>
+            )}
             <button
               type="button"
               className="lobby__refresh-btn"
