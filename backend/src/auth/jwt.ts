@@ -1,12 +1,10 @@
 import { SignJWT, jwtVerify, type JWTPayload } from 'jose'
 import { config } from '../config'
-import type { UserRole } from '../db/types'
 
 type TokenType = 'access' | 'refresh'
 
 export interface AppJWTPayload extends JWTPayload {
     sub: string
-    role: UserRole
     type: TokenType
 }
 
@@ -19,12 +17,12 @@ function secretForType(type: TokenType): Uint8Array {
     return encoder.encode(raw)
 }
 
-export async function signToken(userId: string, role: UserRole, type: TokenType): Promise<string> {
+export async function signToken(userId: string, type: TokenType): Promise<string> {
     const expirySeconds = type === 'access'
         ? config.jwt.accessExpirySeconds
         : config.jwt.refreshExpirySeconds
 
-    return new SignJWT({ role, type })
+    return new SignJWT({ type })
         .setProtectedHeader({ alg: 'HS256' })
         .setSubject(userId)
         .setIssuedAt()
@@ -41,10 +39,6 @@ export async function verifyToken(token: string, type: TokenType): Promise<AppJW
 
     if (typeof payload.sub !== 'string') {
         throw new Error('Invalid token subject')
-    }
-
-    if (typeof payload['role'] !== 'string') {
-        throw new Error('Invalid token role')
     }
 
     return payload as AppJWTPayload

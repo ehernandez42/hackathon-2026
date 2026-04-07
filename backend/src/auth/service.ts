@@ -4,8 +4,9 @@ import { signToken } from './jwt'
 import { generateResetToken, hashResetToken } from './resetToken'
 import { sendPasswordResetEmail } from './email'
 import { getSellerApplicationSummaryForUser } from '../seller-applications/service'
+import { assignRolesToUser, getUserAuthRecordByEmail, getUserWithRoles } from './roles'
 import type { RegisterInput, LoginInput, ForgotPasswordInput, ResetPasswordInput } from './schemas'
-import type { User, UserRole } from '../db/types'
+import type { UserRole } from '../db/types'
 import type { SellerApplicationSummary } from '../seller-applications/service'
 
 export interface AuthTokens {
@@ -13,17 +14,23 @@ export interface AuthTokens {
     refreshToken: string
 }
 
+export interface AuthSession {
+    accessToken: string
+    refreshToken: string
+    user: SafeUser
+}
+
 export interface SafeUser {
     id: string
     email: string
     name: string
-    role: UserRole
+    roles: UserRole[]
     created_at: Date
     seller_application: SellerApplicationSummary | null
 }
 
 async function toSafeUser(
-    user: Pick<User, 'id' | 'email' | 'name' | 'role' | 'created_at'>,
+    user: { id: string; email: string; name: string; created_at: Date; roles: UserRole[] },
 ): Promise<SafeUser> {
     const sellerApplication = await getSellerApplicationSummaryForUser(user.id)
 
@@ -31,7 +38,7 @@ async function toSafeUser(
         id: user.id,
         email: user.email,
         name: user.name,
-        role: user.role,
+        roles: user.roles,
         created_at: user.created_at,
         seller_application: sellerApplication,
     }
@@ -41,27 +48,28 @@ export async function registerUser(input: RegisterInput): Promise<void> {
     const email = input.email.toLowerCase().trim()
     const passwordHash = await hashPassword(input.password)
 
-    // ON CONFLICT DO NOTHING — same response whether email exists or not
-    await appDb
-        .insertInto('users')
-        .values({
-            email,
-            name: input.name.trim(),
-            password_hash: passwordHash,
-            role: 'buyer',
-        })
-        .onConflict((oc) => oc.column('email').doNothing())
-        .execute()
+    await appDb.transaction().execute(async (trx) => {
+        const user = await trx
+            .insertInto('users')
+            .values({
+                email,
+                name: input.name.trim(),
+                password_hash: passwordHash,
+            })
+            .onConflict((oc) => oc.column('email').doNothing())
+            .returning(['id'])
+            .executeTakeFirst()
+
+        if (user) {
+            await assignRolesToUser(user.id, ['buyer'], trx)
+        }
+    })
 }
 
 export async function loginUser(input: LoginInput): Promise<{ user: SafeUser; tokens: AuthTokens }> {
     const email = input.email.toLowerCase().trim()
 
-    const user = await appDb
-        .selectFrom('users')
-        .selectAll()
-        .where('email', '=', email)
-        .executeTakeFirst()
+    const user = await getUserAuthRecordByEmail(email)
 
     if (!user) {
         await dummyVerify()
@@ -74,8 +82,8 @@ export async function loginUser(input: LoginInput): Promise<{ user: SafeUser; to
     }
 
     const [accessToken, refreshToken] = await Promise.all([
-        signToken(user.id, user.role, 'access'),
-        signToken(user.id, user.role, 'refresh'),
+        signToken(user.id, 'access'),
+        signToken(user.id, 'refresh'),
     ])
 
     return {
@@ -85,32 +93,36 @@ export async function loginUser(input: LoginInput): Promise<{ user: SafeUser; to
 }
 
 export async function refreshAccessToken(refreshToken: string): Promise<{ accessToken: string; refreshToken: string }> {
+    const session = await hydrateAuthSession(refreshToken)
+    return {
+        accessToken: session.accessToken,
+        refreshToken: session.refreshToken,
+    }
+}
+
+export async function hydrateAuthSession(refreshToken: string): Promise<AuthSession> {
     const { verifyToken } = await import('./jwt')
     const payload = await verifyToken(refreshToken, 'refresh')
-    const user = await appDb
-        .selectFrom('users')
-        .select(['id', 'role'])
-        .where('id', '=', payload.sub)
-        .executeTakeFirst()
+    const user = await getUserWithRoles(payload.sub)
 
     if (!user) {
         throw new UserNotFoundError()
     }
 
     const [newAccessToken, newRefreshToken] = await Promise.all([
-        signToken(user.id, user.role, 'access'),
-        signToken(user.id, user.role, 'refresh'),
+        signToken(user.id, 'access'),
+        signToken(user.id, 'refresh'),
     ])
 
-    return { accessToken: newAccessToken, refreshToken: newRefreshToken }
+    return {
+        accessToken: newAccessToken,
+        refreshToken: newRefreshToken,
+        user: await toSafeUser(user),
+    }
 }
 
 export async function getAuthenticatedUser(userId: string): Promise<SafeUser> {
-    const user = await appDb
-        .selectFrom('users')
-        .select(['id', 'email', 'name', 'role', 'created_at'])
-        .where('id', '=', userId)
-        .executeTakeFirst()
+    const user = await getUserWithRoles(userId)
 
     if (!user) {
         throw new UserNotFoundError()

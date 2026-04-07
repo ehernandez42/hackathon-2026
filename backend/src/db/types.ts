@@ -16,7 +16,18 @@ export interface UsersTable {
     email: ColumnType<string>
     password_hash: ColumnType<string>
     name: ColumnType<string>
-    role: ColumnType<UserRole, UserRole | undefined, UserRole>
+    created_at: ColumnType<Date, string | undefined, never>
+}
+
+export interface RolesTable {
+    id: Generated<string>
+    name: ColumnType<UserRole>
+    created_at: ColumnType<Date, string | undefined, never>
+}
+
+export interface UserRolesTable {
+    user_id: string
+    role_id: string
     created_at: ColumnType<Date, string | undefined, never>
 }
 
@@ -124,6 +135,8 @@ export interface AuctionTranscriptEntriesTable {
 
 export interface Database {
     users: UsersTable
+    roles: RolesTable
+    user_roles: UserRolesTable
     password_reset_tokens: PasswordResetTokensTable
     seller_applications: SellerApplicationsTable
     rooms: RoomsTable

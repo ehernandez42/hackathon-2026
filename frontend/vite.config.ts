@@ -8,10 +8,25 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
-      '/api': {
+      '/auth': {
         target: BACKEND_URL,
         changeOrigin: true,
-        // rewrite: (path) => path.replace(/^\/api/, ''),
+      },
+      '/rooms': {
+        target: BACKEND_URL,
+        changeOrigin: true,
+      },
+      '/seller-applications': {
+        target: BACKEND_URL,
+        changeOrigin: true,
+      },
+      '/health': {
+        target: BACKEND_URL,
+        changeOrigin: true,
+      },
+      '/api-docs': {
+        target: BACKEND_URL,
+        changeOrigin: true,
       },
       '/ws': {
         target: BACKEND_URL.replace(/^http/, 'ws'),

@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom'
+import { WorkspaceToggle } from '../components/WorkspaceToggle'
 import { useAuth } from '../context/useAuth'
 import './SellerPages.css'
 
@@ -41,6 +42,7 @@ export function SellerLayout() {
         </nav>
 
         <div className="seller-shell__account">
+          <WorkspaceToggle user={user} activeWorkspace="seller" />
           <span className="seller-shell__username">{user?.name}</span>
           <button type="button" className="seller-shell__logout" onClick={logout}>
             Sign out

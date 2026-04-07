@@ -2,12 +2,13 @@ import type { Request, Response, NextFunction } from 'express'
 import { errors as joseErrors } from 'jose'
 import { verifyToken } from '../auth/jwt'
 import type { UserRole } from '../db/types'
+import { getUserWithRoles } from '../auth/roles'
 
 declare global {
     namespace Express {
         interface Request {
             userId: string
-            userRole: UserRole
+            userRoles: UserRole[]
         }
     }
 }
@@ -28,8 +29,15 @@ export async function authenticate(
 
     try {
         const payload = await verifyToken(token, 'access')
-        req.userId = payload.sub
-        req.userRole = payload.role
+        const user = await getUserWithRoles(payload.sub)
+
+        if (!user) {
+            res.status(401).json({ error: 'Invalid or expired token' })
+            return
+        }
+
+        req.userId = user.id
+        req.userRoles = user.roles
         next()
     } catch (err) {
         if (

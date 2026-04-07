@@ -4,6 +4,7 @@ import type {
     SellerApplicationStatus,
     UserRole,
 } from '../db/types'
+import { assignRolesToUser, getUserWithRoles, hasRole } from '../auth/roles'
 import type {
     RejectSellerApplicationInput,
     SubmitSellerApplicationInput,
@@ -40,13 +41,13 @@ export interface SellerApplicationAdminRecord extends SellerApplicationRecord {
         id: string
         email: string
         name: string
-        role: UserRole
+        roles: UserRole[]
     }
 }
 
 interface SellerApplicationUserRecord {
     id: string
-    role: UserRole
+    roles: UserRole[]
 }
 
 function toSummary(application: SellerApplication): SellerApplicationSummary {
@@ -85,17 +86,16 @@ function toRecord(application: SellerApplication): SellerApplicationRecord {
 }
 
 async function getUserRecord(userId: string): Promise<SellerApplicationUserRecord> {
-    const user = await appDb
-        .selectFrom('users')
-        .select(['id', 'role'])
-        .where('id', '=', userId)
-        .executeTakeFirst()
+    const user = await getUserWithRoles(userId)
 
     if (!user) {
         throw new SellerApplicationUserNotFoundError()
     }
 
-    return user
+    return {
+        id: user.id,
+        roles: user.roles,
+    }
 }
 
 function normalizeInput(input: SubmitSellerApplicationInput) {
@@ -140,7 +140,7 @@ export async function submitSellerApplication(
 ): Promise<{ application: SellerApplicationRecord; created: boolean }> {
     const user = await getUserRecord(userId)
 
-    if (user.role !== 'buyer') {
+    if (!hasRole(user.roles, 'buyer')) {
         throw new SellerApplicationNotAllowedError('Only buyers can apply to become sellers')
     }
 
@@ -201,7 +201,6 @@ export async function listSellerApplications(
 ): Promise<SellerApplicationAdminRecord[]> {
     const rows = await appDb
         .selectFrom('seller_applications')
-        .innerJoin('users', 'users.id', 'seller_applications.user_id')
         .select([
             'seller_applications.id',
             'seller_applications.user_id',
@@ -223,15 +222,26 @@ export async function listSellerApplications(
             'seller_applications.reviewed_at',
             'seller_applications.reviewed_by_user_id',
             'seller_applications.attested_at',
-            'users.email as user_email',
-            'users.name as user_name',
-            'users.role as user_role',
         ])
         .where('seller_applications.status', '=', status)
         .orderBy('seller_applications.submitted_at', 'desc')
         .execute()
 
-    return rows.map((row) => ({
+    const usersById = new Map(
+        (
+            await Promise.all(rows.map(async (row) => getUserWithRoles(row.user_id)))
+        )
+            .filter((user): user is NonNullable<typeof user> => Boolean(user))
+            .map((user) => [user.id, user]),
+    )
+
+    return rows.map((row) => {
+        const user = usersById.get(row.user_id)
+        if (!user) {
+            throw new SellerApplicationUserNotFoundError()
+        }
+
+        return {
         id: row.id,
         user_id: row.user_id,
         full_name: row.full_name,
@@ -253,18 +263,18 @@ export async function listSellerApplications(
         reviewed_by_user_id: row.reviewed_by_user_id,
         attested_at: row.attested_at,
         user: {
-            id: row.user_id,
-            email: row.user_email,
-            name: row.user_name,
-            role: row.user_role,
+            id: user.id,
+            email: user.email,
+            name: user.name,
+            roles: user.roles,
         },
-    }))
+        }
+    })
 }
 
 export async function getSellerApplicationById(applicationId: string): Promise<SellerApplicationAdminRecord> {
     const row = await appDb
         .selectFrom('seller_applications')
-        .innerJoin('users', 'users.id', 'seller_applications.user_id')
         .select([
             'seller_applications.id',
             'seller_applications.user_id',
@@ -286,15 +296,17 @@ export async function getSellerApplicationById(applicationId: string): Promise<S
             'seller_applications.reviewed_at',
             'seller_applications.reviewed_by_user_id',
             'seller_applications.attested_at',
-            'users.email as user_email',
-            'users.name as user_name',
-            'users.role as user_role',
         ])
         .where('seller_applications.id', '=', applicationId)
         .executeTakeFirst()
 
     if (!row) {
         throw new SellerApplicationNotFoundError()
+    }
+
+    const user = await getUserWithRoles(row.user_id)
+    if (!user) {
+        throw new SellerApplicationUserNotFoundError()
     }
 
     return {
@@ -319,10 +331,10 @@ export async function getSellerApplicationById(applicationId: string): Promise<S
         reviewed_by_user_id: row.reviewed_by_user_id,
         attested_at: row.attested_at,
         user: {
-            id: row.user_id,
-            email: row.user_email,
-            name: row.user_name,
-            role: row.user_role,
+            id: user.id,
+            email: user.email,
+            name: user.name,
+            roles: user.roles,
         },
     }
 }
@@ -360,42 +372,18 @@ export async function approveSellerApplication(
             .where('id', '=', applicationId)
             .execute()
 
-        await trx
-            .updateTable('users')
-            .set({ role: 'seller' })
-            .where('id', '=', application.user_id)
-            .execute()
+        await assignRolesToUser(application.user_id, ['seller'], trx)
 
         const row = await trx
             .selectFrom('seller_applications')
-            .innerJoin('users', 'users.id', 'seller_applications.user_id')
-            .select([
-                'seller_applications.id',
-                'seller_applications.user_id',
-                'seller_applications.full_name',
-                'seller_applications.date_of_birth',
-                'seller_applications.address_line1',
-                'seller_applications.address_line2',
-                'seller_applications.city',
-                'seller_applications.state',
-                'seller_applications.postal_code',
-                'seller_applications.country',
-                'seller_applications.phone',
-                'seller_applications.attested_name',
-                'seller_applications.accepted_terms',
-                'seller_applications.status',
-                'seller_applications.rejection_reason',
-                'seller_applications.submitted_at',
-                'seller_applications.updated_at',
-                'seller_applications.reviewed_at',
-                'seller_applications.reviewed_by_user_id',
-                'seller_applications.attested_at',
-                'users.email as user_email',
-                'users.name as user_name',
-                'users.role as user_role',
-            ])
+            .selectAll()
             .where('seller_applications.id', '=', applicationId)
             .executeTakeFirstOrThrow()
+
+        const user = await getUserWithRoles(row.user_id, trx)
+        if (!user) {
+            throw new SellerApplicationUserNotFoundError()
+        }
 
         return {
             id: row.id,
@@ -419,10 +407,10 @@ export async function approveSellerApplication(
             reviewed_by_user_id: row.reviewed_by_user_id,
             attested_at: row.attested_at,
             user: {
-                id: row.user_id,
-                email: row.user_email,
-                name: row.user_name,
-                role: row.user_role,
+                id: user.id,
+                email: user.email,
+                name: user.name,
+                roles: user.roles,
             },
         }
     })
@@ -464,34 +452,14 @@ export async function rejectSellerApplication(
 
         const row = await trx
             .selectFrom('seller_applications')
-            .innerJoin('users', 'users.id', 'seller_applications.user_id')
-            .select([
-                'seller_applications.id',
-                'seller_applications.user_id',
-                'seller_applications.full_name',
-                'seller_applications.date_of_birth',
-                'seller_applications.address_line1',
-                'seller_applications.address_line2',
-                'seller_applications.city',
-                'seller_applications.state',
-                'seller_applications.postal_code',
-                'seller_applications.country',
-                'seller_applications.phone',
-                'seller_applications.attested_name',
-                'seller_applications.accepted_terms',
-                'seller_applications.status',
-                'seller_applications.rejection_reason',
-                'seller_applications.submitted_at',
-                'seller_applications.updated_at',
-                'seller_applications.reviewed_at',
-                'seller_applications.reviewed_by_user_id',
-                'seller_applications.attested_at',
-                'users.email as user_email',
-                'users.name as user_name',
-                'users.role as user_role',
-            ])
+            .selectAll()
             .where('seller_applications.id', '=', applicationId)
             .executeTakeFirstOrThrow()
+
+        const user = await getUserWithRoles(row.user_id, trx)
+        if (!user) {
+            throw new SellerApplicationUserNotFoundError()
+        }
 
         return {
             id: row.id,
@@ -515,10 +483,10 @@ export async function rejectSellerApplication(
             reviewed_by_user_id: row.reviewed_by_user_id,
             attested_at: row.attested_at,
             user: {
-                id: row.user_id,
-                email: row.user_email,
-                name: row.user_name,
-                role: row.user_role,
+                id: user.id,
+                email: user.email,
+                name: user.name,
+                roles: user.roles,
             },
         }
     })

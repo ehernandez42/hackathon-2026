@@ -1,7 +1,6 @@
 import { Router } from 'express'
 import { errors as joseErrors } from 'jose'
 import { validate } from '../middleware/validate'
-import { authenticate } from '../middleware/authenticate'
 import {
     loginRateLimit,
     registerRateLimit,
@@ -19,6 +18,7 @@ import {
     loginUser,
     refreshAccessToken,
     getAuthenticatedUser,
+    hydrateAuthSession,
     requestPasswordReset,
     resetPassword,
     InvalidCredentialsError,
@@ -26,6 +26,7 @@ import {
     UserNotFoundError,
 } from './service'
 import { setRefreshTokenCookie, clearRefreshTokenCookie, readRefreshTokenCookie } from './cookies'
+import { verifyToken } from './jwt'
 import type { RegisterInput, LoginInput, ForgotPasswordInput, ResetPasswordInput } from './schemas'
 import type { Request, Response } from 'express'
 
@@ -97,12 +98,45 @@ router.post('/logout', (_req: Request, res: Response): void => {
     res.json({ message: 'Logged out successfully' })
 })
 
-router.get('/me', authenticate, async (req: Request, res: Response): Promise<void> => {
+router.get('/me', async (req: Request, res: Response): Promise<void> => {
+    const authHeader = req.headers.authorization
+    const refreshToken = readRefreshTokenCookie(req.cookies as Record<string, string>)
+
+    if (!authHeader?.startsWith('Bearer ') && !refreshToken) {
+        res.status(401).json({ error: 'No active session' })
+        return
+    }
+
     try {
-        const user = await getAuthenticatedUser(req.userId)
-        res.json({ user })
+        if (authHeader?.startsWith('Bearer ')) {
+            const payload = await verifyToken(authHeader.slice('Bearer '.length), 'access')
+            const user = await getAuthenticatedUser(payload.sub)
+            res.json({
+                accessToken: authHeader.slice('Bearer '.length),
+                user,
+            })
+            return
+        }
+
+        if (refreshToken) {
+            const session = await hydrateAuthSession(refreshToken)
+            setRefreshTokenCookie(res, session.refreshToken)
+            res.json({ accessToken: session.accessToken, user: session.user })
+            return
+        }
     } catch (err) {
+        if (
+            err instanceof joseErrors.JWTExpired ||
+            err instanceof joseErrors.JWTInvalid ||
+            err instanceof joseErrors.JWSInvalid ||
+            err instanceof joseErrors.JWSSignatureVerificationFailed
+        ) {
+            clearRefreshTokenCookie(res)
+            res.status(401).json({ error: 'Invalid or expired session' })
+            return
+        }
         if (err instanceof UserNotFoundError) {
+            clearRefreshTokenCookie(res)
             res.status(401).json({ error: 'User not found' })
             return
         }

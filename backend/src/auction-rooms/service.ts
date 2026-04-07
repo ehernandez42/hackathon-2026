@@ -16,6 +16,7 @@ import {
     placeBid as placeAuctionBid,
 } from '../services/biddingService'
 import { decimalStringToCents } from '../services/currency'
+import { hasRole } from '../auth/roles'
 import type { AddCardLotInput, CreateRoomInput } from './schemas'
 
 export class RoomNotFoundError extends Error {
@@ -146,8 +147,8 @@ export async function listRooms(status?: RoomStatus, sellerUserId?: string): Pro
     return query.orderBy('created_at', 'desc').execute()
 }
 
-export async function activateRoom(roomId: string, userId: string, userRole: UserRole): Promise<Room> {
-    await assertRoomManageAccess(roomId, userId, userRole)
+export async function activateRoom(roomId: string, userId: string, userRoles: UserRole[]): Promise<Room> {
+    await assertRoomManageAccess(roomId, userId, userRoles)
     const room = await activateRoomRecord(roomId)
 
     if (!room) {
@@ -209,10 +210,10 @@ export async function getParticipants(roomId: string): Promise<Participant[]> {
 export async function addCardLot(
     roomId: string,
     userId: string,
-    userRole: UserRole,
+    userRoles: UserRole[],
     input: AddCardLotInput,
 ): Promise<CardLot> {
-    await assertRoomManageAccess(roomId, userId, userRole)
+    await assertRoomManageAccess(roomId, userId, userRoles)
 
     return appDb
         .insertInto('card_lots')
@@ -238,9 +239,9 @@ export async function addCardLot(
 export async function listCardLots(
     roomId: string,
     userId: string,
-    userRole: UserRole,
+    userRoles: UserRole[],
 ): Promise<CardLot[]> {
-    await assertRoomManageAccess(roomId, userId, userRole)
+    await assertRoomManageAccess(roomId, userId, userRoles)
 
     return appDb
         .selectFrom('card_lots')
@@ -303,10 +304,10 @@ export async function getBids(roomId: string): Promise<Bid[]> {
 export async function closeRoom(
     roomId: string,
     userId: string,
-    userRole: UserRole,
+    userRoles: UserRole[],
     winningBidId?: string,
 ): Promise<Room> {
-    await assertRoomManageAccess(roomId, userId, userRole)
+    await assertRoomManageAccess(roomId, userId, userRoles)
 
     if (winningBidId) {
         const leadingBidId = await getLeadingBidId(roomId)
@@ -327,9 +328,9 @@ export async function closeRoom(
 export async function getSellerRoomLog(
     roomId: string,
     userId: string,
-    userRole: UserRole,
+    userRoles: UserRole[],
 ): Promise<SellerRoomLog> {
-    await assertRoomManageAccess(roomId, userId, userRole)
+    await assertRoomManageAccess(roomId, userId, userRoles)
 
     const [room, bids, transcript, transcriptLines] = await Promise.all([
         getRoom(roomId),
@@ -364,7 +365,7 @@ export async function getSellerRoomLog(
 async function assertRoomManageAccess(
     roomId: string,
     userId: string,
-    userRole: UserRole,
+    userRoles: UserRole[],
 ): Promise<void> {
     const room = await appDb
         .selectFrom('rooms')
@@ -376,7 +377,7 @@ async function assertRoomManageAccess(
         throw new RoomNotFoundError()
     }
 
-    if (userRole !== 'admin' && room.seller_user_id !== userId) {
+    if (!hasRole(userRoles, 'admin') && room.seller_user_id !== userId) {
         throw new RoomAccessDeniedError()
     }
 }

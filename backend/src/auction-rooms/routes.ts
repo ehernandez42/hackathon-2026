@@ -44,6 +44,7 @@ import type { Request, Response } from 'express'
 import type { RoomStatus } from '../db/types'
 import { centsToDecimalString } from '../services/currency'
 import { listTranscriptEntries, getTranscriptFullText } from '../services/transcriptService'
+import { hasAnyRole } from '../auth/roles'
 
 type RoomRequest = Request<{ roomId: string }>
 
@@ -68,7 +69,7 @@ router.get(
         const mine = req.query.mine === 'true'
         const rooms = await listRooms(
             status,
-            mine && req.userRole !== 'buyer' ? req.userId : undefined,
+            mine && hasAnyRole(req.userRoles, ['seller', 'admin']) ? req.userId : undefined,
         )
         res.json({ rooms })
     },
@@ -97,7 +98,7 @@ router.patch(
     requireRole('seller', 'admin'),
     async (req: RoomRequest, res: Response): Promise<void> => {
         try {
-            const room = await activateRoom(req.params.roomId, req.userId, req.userRole)
+            const room = await activateRoom(req.params.roomId, req.userId, req.userRoles)
             res.json({ room })
         } catch (err) {
             if (err instanceof RoomNotFoundError) {
@@ -123,7 +124,7 @@ router.patch(
             const room = await closeRoom(
                 req.params.roomId,
                 req.userId,
-                req.userRole,
+                req.userRoles,
                 (req.body as CloseRoomInput).winning_bid_id,
             )
             res.json({ room })
@@ -151,7 +152,7 @@ router.post(
             const lot = await addCardLot(
                 req.params.roomId,
                 req.userId,
-                req.userRole,
+                req.userRoles,
                 req.body as AddCardLotInput,
             )
             res.status(201).json({ lot })
@@ -175,7 +176,7 @@ router.get(
     requireRole('seller', 'admin'),
     async (req: RoomRequest, res: Response): Promise<void> => {
         try {
-            const lots = await listCardLots(req.params.roomId, req.userId, req.userRole)
+            const lots = await listCardLots(req.params.roomId, req.userId, req.userRoles)
             res.json({ lots })
         } catch (err) {
             if (err instanceof RoomNotFoundError) {
@@ -308,7 +309,7 @@ router.get(
     requireRole('seller', 'admin'),
     async (req: RoomRequest, res: Response): Promise<void> => {
         try {
-            const logs = await getSellerRoomLog(req.params.roomId, req.userId, req.userRole)
+            const logs = await getSellerRoomLog(req.params.roomId, req.userId, req.userRoles)
             res.json(logs)
         } catch (err) {
             if (err instanceof RoomNotFoundError) {

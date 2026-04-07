@@ -2,7 +2,10 @@ import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/useAuth'
 import type { Room } from '../types'
-import { isSellerRole } from '../utils/roles'
+import { WorkspaceToggle } from '../components/WorkspaceToggle'
+import { apiFetch } from '../lib/api-client'
+import { apiPaths } from '../lib/api'
+import { hasRole, isSellerCapable } from '../utils/roles'
 import './Lobby.css'
 
 interface RoomsResponse {
@@ -53,7 +56,7 @@ export function Lobby() {
   const fetchRooms = useCallback(async () => {
     if (!token) return
     try {
-      const res = await fetch('/api/rooms', {
+      const res = await apiFetch(apiPaths.rooms.list(), {
         headers: { Authorization: `Bearer ${token}` },
       })
       if (res.status === 401) {
@@ -82,11 +85,10 @@ export function Lobby() {
     setIsCreating(true)
     setErrorMessage(null)
     try {
-      const res = await fetch('/api/rooms', {
+      const res = await apiFetch(apiPaths.rooms.list(), {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
         },
       })
       const data = (await res.json()) as CreateRoomResponse & { error?: string }
@@ -109,11 +111,10 @@ export function Lobby() {
     setJoiningRoomId(roomId)
     setErrorMessage(null)
     try {
-      const res = await fetch(`/api/rooms/${roomId}/participants`, {
+      const res = await apiFetch(apiPaths.rooms.participants(roomId), {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
         },
         body: JSON.stringify({ screen_name: chosenScreenName }),
       })
@@ -137,8 +138,8 @@ export function Lobby() {
     setPendingJoinRoomId(null)
   }
 
-  const isAuctioneer = user?.role === 'auctioneer' || user?.role === 'admin'
-  const isSeller = isSellerRole(user?.role)
+  const isSeller = isSellerCapable(user)
+  const canManageRooms = isSeller
   const activeRooms = rooms.filter((r) => r.status !== 'closed')
   const closedRooms = rooms.filter((r) => r.status === 'closed')
 
@@ -155,6 +156,7 @@ export function Lobby() {
           <span className="lobby__brand">Auction Room</span>
         </div>
         <div className="lobby__header-right">
+          <WorkspaceToggle user={user} activeWorkspace="buyer" />
           <span className="lobby__username">{user?.name}</span>
           <button className="lobby__logout-btn" onClick={logout} type="button">
             Sign out
@@ -183,7 +185,7 @@ export function Lobby() {
             >
               Refresh
             </button>
-            {isAuctioneer && (
+            {canManageRooms && (
               <button
                 type="button"
                 className="lobby__create-btn"
@@ -258,7 +260,7 @@ export function Lobby() {
             {activeRooms.length === 0 ? (
               <div className="lobby__empty">
                 <p>No active auction rooms right now.</p>
-                {isAuctioneer && (
+                {(hasRole(user, 'seller') || hasRole(user, 'admin')) && (
                   <p className="lobby__empty-hint">Create a room to get started.</p>
                 )}
               </div>

@@ -2,7 +2,7 @@
 // Domain types — mirrored from backend, stripped of Node/server-only things
 // ---------------------------------------------------------------------------
 
-export type UserRole = 'user' | 'seller' | 'auctioneer' | 'admin'
+export type UserRole = 'buyer' | 'seller' | 'admin'
 export type RoomStatus = 'waiting' | 'active' | 'closed'
 export type RoomPhase = 'waiting' | 'active' | 'ended'
 
@@ -10,7 +10,7 @@ export interface AuthUser {
   id: string
   email: string
   name: string
-  role: UserRole
+  roles: UserRole[]
 }
 
 export interface AuctionItem {

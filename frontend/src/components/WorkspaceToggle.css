@@ -1,0 +1,31 @@
+.workspace-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(26, 26, 31, 0.8);
+}
+
+.workspace-toggle__button {
+  min-height: 34px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.workspace-toggle__button:hover {
+  color: var(--text-primary);
+}
+
+.workspace-toggle__button--active {
+  background: var(--accent-bg);
+  color: var(--text-primary);
+}

@@ -19,9 +19,12 @@ const UserSchema: OpenAPIV3.SchemaObject = {
         name: {
             type: 'string',
         },
-        role: {
-            type: 'string',
-            enum: ['buyer', 'seller', 'admin'],
+        roles: {
+            type: 'array',
+            items: {
+                type: 'string',
+                enum: ['buyer', 'seller', 'admin'],
+            },
         },
         created_at: {
             type: 'string',
@@ -32,7 +35,7 @@ const UserSchema: OpenAPIV3.SchemaObject = {
             nullable: true,
         },
     },
-    required: ['id', 'email', 'name', 'role', 'created_at', 'seller_application'],
+    required: ['id', 'email', 'name', 'roles', 'created_at', 'seller_application'],
 }
 
 const ErrorSchema: OpenAPIV3.SchemaObject = {
@@ -332,9 +335,12 @@ const SellerApplicationAdminSchema: OpenAPIV3.SchemaObject = {
                         id: { type: 'string', format: 'uuid' },
                         email: { type: 'string', format: 'email' },
                         name: { type: 'string' },
-                        role: { type: 'string', enum: ['buyer', 'seller', 'admin'] },
+                        roles: {
+                            type: 'array',
+                            items: { type: 'string', enum: ['buyer', 'seller', 'admin'] },
+                        },
                     },
-                    required: ['id', 'email', 'name', 'role'],
+                    required: ['id', 'email', 'name', 'roles'],
                 },
             },
             required: ['user'],
@@ -706,7 +712,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
                                         id: '018e1234-5678-7abc-def0-0123456789ab',
                                         email: 'jane@example.com',
                                         name: 'Jane Smith',
-                                        role: 'buyer',
+                                        roles: ['buyer'],
                                         created_at: '2026-03-01T12:00:00.000Z',
                                         seller_application: null,
                                     },
@@ -816,29 +822,38 @@ export const swaggerDocument: OpenAPIV3.Document = {
         '/auth/me': {
             get: {
                 tags: ['Auth'],
-                summary: 'Get the currently authenticated user',
+                summary: 'Hydrate the current session',
                 description:
-                    'Returns the profile of the user identified by the access token. ' +
-                    'Requires a valid Bearer token in the Authorization header.',
-                security: [{ bearerAuth: [] }],
+                    'Returns the current user and an access token for frontend hydration. ' +
+                    'Accepts either a valid Bearer access token or the `refresh_token` HttpOnly cookie. ' +
+                    'When hydrated from the cookie, the refresh token is rotated.',
                 responses: {
                     '200': {
-                        description: 'Authenticated user profile',
+                        description: 'Authenticated session payload',
+                        headers: {
+                            'Set-Cookie': {
+                                description:
+                                    'Present when the session is hydrated from the refresh cookie and the cookie is rotated.',
+                                schema: { type: 'string' },
+                            },
+                        },
                         content: {
                             'application/json': {
                                 schema: {
                                     type: 'object',
                                     properties: {
+                                        accessToken: { type: 'string' },
                                         user: { $ref: '#/components/schemas/User' },
                                     },
-                                    required: ['user'],
+                                    required: ['accessToken', 'user'],
                                 },
                                 example: {
+                                    accessToken: 'eyJhbGciOiJIUzI1NiJ9…',
                                     user: {
                                         id: '018e1234-5678-7abc-def0-0123456789ab',
                                         email: 'jane@example.com',
                                         name: 'Jane Smith',
-                                        role: 'buyer',
+                                        roles: ['buyer'],
                                         created_at: '2026-03-01T12:00:00.000Z',
                                         seller_application: {
                                             id: '018e4444-5555-6666-7777-0123456789ab',
@@ -1316,7 +1331,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
             post: {
                 tags: ['Rooms'],
                 summary: 'Create a new auction room',
-                description: 'Creates a new room in `waiting` status. Requires the `seller` or `admin` role.',
+                description: 'Creates a new room in `waiting` status. Requires the `seller` or `admin` role assignment.',
                 security: [{ bearerAuth: [] }],
                 responses: {
                     '201': {
@@ -1435,7 +1450,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
             patch: {
                 tags: ['Rooms'],
                 summary: 'Activate a waiting room',
-                description: 'Moves a room from `waiting` to `active`. Requires the `seller` or `admin` role.',
+                description: 'Moves a room from `waiting` to `active`. Requires the `seller` or `admin` role assignment.',
                 security: [{ bearerAuth: [] }],
                 parameters: [
                     {
@@ -1489,7 +1504,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
             patch: {
                 tags: ['Rooms'],
                 summary: 'Close a room and record the winning bid',
-                description: 'Closes the room and records the winning bid. Requires the `seller` or `admin` role.',
+                description: 'Closes the room and records the winning bid. Requires the `seller` or `admin` role assignment.',
                 security: [{ bearerAuth: [] }],
                 parameters: [
                     {

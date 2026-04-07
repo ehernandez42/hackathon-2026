@@ -2,8 +2,10 @@ import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/useAuth'
 import type { AuthUser } from '../types'
+import { apiFetch } from '../lib/api-client'
+import { apiPaths } from '../lib/api'
 import { extractAuthEnvelope } from '../utils/auth'
-import { isSellerRole } from '../utils/roles'
+import { isSellerCapable } from '../utils/roles'
 import './Login.css'
 
 type Mode = 'login' | 'register'
@@ -13,7 +15,7 @@ interface ApiError {
   message?: string
 }
 
-type RegistrationRole = 'user' | 'seller' | 'auctioneer'
+type RegistrationRole = 'buyer' | 'seller'
 
 export function Login() {
   const { login } = useAuth()
@@ -21,7 +23,7 @@ export function Login() {
   const [mode, setMode] = useState<Mode>('login')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
-  const [role, setRole] = useState<RegistrationRole>('user')
+  const [role, setRole] = useState<RegistrationRole>('buyer')
   const [password, setPassword] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
@@ -39,9 +41,8 @@ export function Login() {
 
     try {
       if (mode === 'register') {
-        const res = await fetch('/api/auth/register', {
+        const res = await apiFetch(apiPaths.auth.register(), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ name, email, password, role }),
         })
         const data = (await res.json()) as ApiError & { message?: string }
@@ -55,11 +56,9 @@ export function Login() {
         setMode('login')
         setPassword('')
       } else {
-        const res = await fetch('/api/auth/login', {
+        const res = await apiFetch(apiPaths.auth.login(), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email, password }),
-          credentials: 'include', // sends/receives the refresh-token cookie
         })
         const payload = (await res.json()) as ApiError & {
           accessToken?: string
@@ -75,7 +74,7 @@ export function Login() {
 
         if (accessToken && user) {
           login(accessToken, user)
-          navigate(isSellerRole(user.role) ? '/seller/dashboard' : '/lobby')
+          navigate(isSellerCapable(user) ? '/seller/dashboard' : '/lobby')
         } else {
           setErrorMessage('Login succeeded, but the auth payload was incomplete.')
         }
@@ -170,9 +169,8 @@ export function Login() {
                 onChange={(e) => setRole(e.target.value as RegistrationRole)}
                 disabled={isLoading}
               >
-                <option value="user">Bidder</option>
+                <option value="buyer">Buyer</option>
                 <option value="seller">Seller</option>
-                <option value="auctioneer">Auctioneer</option>
               </select>
             </div>
           )}

@@ -8,7 +8,7 @@ import type { ReactNode } from 'react'
 import { SellerDashboard } from './pages/SellerDashboard'
 import { SellerLayout } from './pages/SellerLayout'
 import { SellerTaskPage } from './pages/SellerTaskPage'
-import { isSellerRole } from './utils/roles'
+import { isSellerCapable } from './utils/roles'
 
 /** Redirects unauthenticated users to the login page */
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -20,14 +20,14 @@ function RequireSeller({ children }: { children: ReactNode }) {
   const { isAuthenticated, user } = useAuth()
 
   if (!isAuthenticated) return <Navigate to="/" replace />
-  return isSellerRole(user?.role) ? <>{children}</> : <Navigate to="/lobby" replace />
+  return isSellerCapable(user) ? <>{children}</> : <Navigate to="/lobby" replace />
 }
 
 function AuthenticatedHome() {
   const { isAuthenticated, user } = useAuth()
 
   if (!isAuthenticated) return <Navigate to="/" replace />
-  return <Navigate to={isSellerRole(user?.role) ? '/seller/dashboard' : '/lobby'} replace />
+  return <Navigate to={isSellerCapable(user) ? '/seller/dashboard' : '/lobby'} replace />
 }
 
 function AppRoutes() {
