@@ -13,9 +13,26 @@ type Mode = 'login' | 'register'
 interface ApiError {
   error?: string
   message?: string
+  details?: Record<string, string[] | undefined>
 }
 
 type RegistrationRole = 'buyer' | 'seller'
+
+function getApiErrorMessage(payload: ApiError, fallback: string) {
+  if (payload.error && payload.error !== 'Validation failed') {
+    return payload.error
+  }
+
+  const detailMessages = Object.values(payload.details ?? {})
+    .flatMap((messages) => messages ?? [])
+    .filter(Boolean)
+
+  if (detailMessages.length > 0) {
+    return detailMessages.join(' ')
+  }
+
+  return payload.error ?? payload.message ?? fallback
+}
 
 export function Login() {
   const { login } = useAuth()
@@ -39,26 +56,40 @@ export function Login() {
     clearMessages()
     setIsLoading(true)
 
+    const normalizedName = name.trim()
+    const normalizedEmail = email.trim().toLowerCase()
+    const normalizedPassword = password
+
     try {
       if (mode === 'register') {
         const res = await apiFetch(apiPaths.auth.register(), {
           method: 'POST',
-          body: JSON.stringify({ name, email, password, role }),
+          body: JSON.stringify({
+            name: normalizedName,
+            email: normalizedEmail,
+            password: normalizedPassword,
+            role,
+          }),
         })
         const data = (await res.json()) as ApiError & { message?: string }
 
         if (!res.ok) {
-          setErrorMessage(data.error ?? data.message ?? 'Registration failed')
+          setErrorMessage(getApiErrorMessage(data, 'Registration failed'))
           return
         }
 
         setSuccessMessage('Account created! Please sign in.')
         setMode('login')
+        setName(normalizedName)
+        setEmail(normalizedEmail)
         setPassword('')
       } else {
         const res = await apiFetch(apiPaths.auth.login(), {
           method: 'POST',
-          body: JSON.stringify({ email, password }),
+          body: JSON.stringify({
+            email: normalizedEmail,
+            password: normalizedPassword,
+          }),
         })
         const payload = (await res.json()) as ApiError & {
           accessToken?: string
@@ -66,7 +97,7 @@ export function Login() {
         }
 
         if (!res.ok) {
-          setErrorMessage(payload.error ?? 'Login failed')
+          setErrorMessage(getApiErrorMessage(payload, 'Login failed'))
           return
         }
 
