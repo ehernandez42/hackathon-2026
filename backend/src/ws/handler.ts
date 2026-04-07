@@ -15,6 +15,7 @@ import { decimalStringToCents, formatCents } from '../services/currency'
 import { auctionEventBus } from '../services/auctionEventBus'
 import { appDb } from '../db/index'
 import { toTranscriptPayload } from '../types'
+import { config } from '../config'
 
 let bridgeInitialized = false
 
@@ -22,9 +23,10 @@ export function attachWebSocketServer(httpServer: Server): WebSocketServer {
     initializeWebSocketEventBridge()
 
     const wss = new WebSocketServer({ noServer: true })
+    const websocketPath = `${config.apiBasePath}/ws` || '/ws'
 
     httpServer.on('upgrade', (req: IncomingMessage, socket, head) => {
-        if (!req.url?.startsWith('/ws')) {
+        if (!req.url?.startsWith(websocketPath)) {
             socket.destroy()
             return
         }

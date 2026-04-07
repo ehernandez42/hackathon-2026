@@ -10,10 +10,15 @@ import { sellerApplicationRouter } from './seller-applications/routes'
 import { swaggerDocument } from './swagger'
 
 const app = express()
+const apiBasePath = config.apiBasePath
+
+function withApiBasePath(route: string): string {
+    return `${apiBasePath}${route}` || route
+}
 
 // Security headers — relax CSP for the /api-docs route so Swagger UI can load
 // its inline scripts; all other routes use the default strict policy.
-app.use('/api-docs', helmet({ contentSecurityPolicy: false }))
+app.use(withApiBasePath('/api-docs'), helmet({ contentSecurityPolicy: false }))
 app.use(helmet())
 
 // CORS — manual implementation to avoid an extra dependency
@@ -42,24 +47,24 @@ app.use((req: Request, res: Response, next: NextFunction): void => {
 // Body parsing
 app.use(express.json())
 app.use(cookieParser())
-app.use('/static/audio', express.static(path.join(process.cwd(), 'generated', 'audio')))
+app.use(withApiBasePath('/static/audio'), express.static(path.join(process.cwd(), 'generated', 'audio')))
 
 // Health check
-app.get('/health', (_req: Request, res: Response): void => {
+app.get(withApiBasePath('/health'), (_req: Request, res: Response): void => {
     res.json({ status: 'ok' })
 })
 
 // API docs
-app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument))
+app.use(withApiBasePath('/api-docs'), swaggerUi.serve, swaggerUi.setup(swaggerDocument))
 
 // Auth routes
-app.use('/auth', authRouter)
+app.use(withApiBasePath('/auth'), authRouter)
 
 // Seller application routes
-app.use('/seller-applications', sellerApplicationRouter)
+app.use(withApiBasePath('/seller-applications'), sellerApplicationRouter)
 
 // Auction room routes
-app.use('/rooms', auctionRoomRouter)
+app.use(withApiBasePath('/rooms'), auctionRoomRouter)
 
 // 404 handler
 app.use((_req: Request, res: Response): void => {

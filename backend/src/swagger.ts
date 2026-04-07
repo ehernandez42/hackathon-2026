@@ -1,4 +1,5 @@
 import type { OpenAPIV3 } from 'openapi-types'
+import { config } from './config'
 
 // ---------------------------------------------------------------------------
 // Reusable schema components
@@ -557,7 +558,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
     },
     servers: [
         {
-            url: 'http://localhost:3000',
+            url: `http://localhost:${config.port}${config.apiBasePath}`,
             description: 'Local development server',
         },
     ],

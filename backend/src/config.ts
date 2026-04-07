@@ -2,6 +2,16 @@ import * as dotenv from 'dotenv'
 
 dotenv.config()
 
+function normalizePathPrefix(value: string | undefined): string {
+    const trimmed = value?.trim() ?? ''
+
+    if (!trimmed || trimmed === '/') {
+        return ''
+    }
+
+    return `/${trimmed.replace(/^\/+|\/+$/g, '')}`
+}
+
 function requireEnv(name: string): string {
     const value = process.env[name]
     if (!value) {
@@ -10,8 +20,12 @@ function requireEnv(name: string): string {
     return value
 }
 
+const port = Number(process.env.PORT ?? 3000)
+const apiBasePath = normalizePathPrefix(process.env.API_BASE_PATH)
+
 export const config = {
-    port: Number(process.env.PORT ?? 3000),
+    port,
+    apiBasePath,
 
     db: {
         host: requireEnv('DB_HOST'),
@@ -59,7 +73,7 @@ export const config = {
         bidRateLimitPerSecond: Number(process.env.BID_RATE_LIMIT_PER_SECOND ?? 1),
         ttsVoiceId: process.env.TTS_VOICE_ID ?? process.env.ELEVENLABS_VOICE_ID ?? '21m00Tcm4TlvDq8ikWAM',
         ttsModel: process.env.TTS_MODEL ?? 'eleven_turbo_v2',
-        transcriptAudioBaseUrl: process.env.TRANSCRIPT_AUDIO_BASE_URL ?? `http://localhost:${Number(process.env.PORT ?? 3000)}/static/audio`,
+        transcriptAudioBaseUrl: process.env.TRANSCRIPT_AUDIO_BASE_URL ?? `http://localhost:${port}${apiBasePath}/static/audio`,
     },
 
     frontendUrl: process.env.FRONTEND_URL ?? 'http://localhost:5173',
