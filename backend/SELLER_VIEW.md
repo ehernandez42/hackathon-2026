@@ -42,8 +42,37 @@ Backend handoff required:
   - starting auctions
   - ending auctions
   - fetching auction logs
+- make all frontend-consumed backend routes reachable from the browser under `/api/...`
+  - the frontend is currently written against `/api/auth/*`, `/api/rooms/*`, and `/api/seller-applications/*`
+  - in local development, the frontend proxy strips the `/api` prefix before forwarding
 - enforce seller authorization on backend seller endpoints
+  - frontend route guards are not sufficient
+  - backend should independently reject non-seller access
+  - the frontend currently treats `seller` and `admin` as seller-capable and expects backend enforcement to match the canonical contract
 - return seller workflow data needed to replace the current placeholder pages
+  - each seller response should include enough data to drive the next step in the workflow
+  - at minimum, return stable identifiers and state such as `room.id`, `room.status`, lot status, relevant timestamps, and a predictable `error` or `message` field on failure
+- confirm the canonical seller workflow transport
+  - if seller actions should remain REST-driven, keep the seller workflow on HTTP and document the final request and response shapes
+  - if some seller actions are supposed to happen over WebSocket, define that explicitly now
+  - the current live-room socket remains `/ws`, but no seller-specific socket contract has been wired for these pages yet
+- confirm the canonical seller API shape before more frontend wiring happens
+  - the UI structure exists, but the actual forms and persistence flow should follow the backend contract rather than placeholder assumptions
+
+Additional seller workflow requirements from current frontend integration:
+
+- seller pages already exist for:
+  - `/seller/auctions/create`
+  - `/seller/lots/add`
+  - `/seller/auctions/start`
+  - `/seller/auctions/end`
+  - `/seller/logs`
+- backend support expected by those pages includes:
+  - creating a room in a waiting state
+  - associating lots or items with a room
+  - activating a room for bidding
+  - closing a room cleanly
+  - exposing event or log data sufficient to review what happened after closeout
 
 Implement a seller-only frontend flow in this Vite + React + TypeScript app.
 

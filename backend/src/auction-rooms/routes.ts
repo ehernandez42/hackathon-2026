@@ -32,6 +32,8 @@ import {
     AlreadyHighestBidderError,
     BidRateLimitedError,
     RoomAccessDeniedError,
+    InvalidRoomStateError,
+    RoomLotsRequiredError,
 } from './service'
 import type {
     AddCardLotInput,
@@ -45,6 +47,7 @@ import type { RoomStatus } from '../db/types'
 import { centsToDecimalString } from '../services/currency'
 import { listTranscriptEntries, getTranscriptFullText } from '../services/transcriptService'
 import { hasAnyRole } from '../auth/roles'
+import { buildSellerOperationResponse, chooseNextStep } from './contracts'
 
 type RoomRequest = Request<{ roomId: string }>
 
@@ -57,7 +60,12 @@ router.post(
     validate(CreateRoomSchema),
     async (req: Request, res: Response): Promise<void> => {
         const room = await createRoom(req.userId, req.body as CreateRoomInput)
-        res.status(201).json({ room })
+        res.status(201).json(buildSellerOperationResponse({
+            message: 'Auction room created',
+            nextStep: 'add_lots',
+            room,
+            data: { lots: [] },
+        }))
     },
 )
 
@@ -99,7 +107,13 @@ router.patch(
     async (req: RoomRequest, res: Response): Promise<void> => {
         try {
             const room = await activateRoom(req.params.roomId, req.userId, req.userRoles)
-            res.json({ room })
+            const lots = await listCardLots(req.params.roomId, req.userId, req.userRoles)
+            res.json(buildSellerOperationResponse({
+                message: 'Auction room activated',
+                nextStep: chooseNextStep(room, lots),
+                room,
+                data: { lots },
+            }))
         } catch (err) {
             if (err instanceof RoomNotFoundError) {
                 res.status(404).json({ error: 'Room not found' })
@@ -107,6 +121,10 @@ router.patch(
             }
             if (err instanceof RoomAccessDeniedError) {
                 res.status(403).json({ error: 'Forbidden' })
+                return
+            }
+            if (err instanceof RoomLotsRequiredError || err instanceof InvalidRoomStateError) {
+                res.status(422).json({ error: err.message })
                 return
             }
             throw err
@@ -127,7 +145,13 @@ router.patch(
                 req.userRoles,
                 (req.body as CloseRoomInput).winning_bid_id,
             )
-            res.json({ room })
+            const logs = await getSellerRoomLog(req.params.roomId, req.userId, req.userRoles)
+            res.json(buildSellerOperationResponse({
+                message: 'Auction room closed',
+                nextStep: 'view_logs',
+                room,
+                data: { logs },
+            }))
         } catch (err) {
             if (err instanceof RoomNotFoundError) {
                 res.status(404).json({ error: 'Room not found or bid does not belong to this room' })
@@ -135,6 +159,10 @@ router.patch(
             }
             if (err instanceof RoomAccessDeniedError) {
                 res.status(403).json({ error: 'Forbidden' })
+                return
+            }
+            if (err instanceof InvalidRoomStateError) {
+                res.status(422).json({ error: err.message })
                 return
             }
             throw err
@@ -155,7 +183,14 @@ router.post(
                 req.userRoles,
                 req.body as AddCardLotInput,
             )
-            res.status(201).json({ lot })
+            const room = await getRoom(req.params.roomId)
+            const lots = await listCardLots(req.params.roomId, req.userId, req.userRoles)
+            res.status(201).json(buildSellerOperationResponse({
+                message: 'Lot added to auction room',
+                nextStep: chooseNextStep(room, lots),
+                room,
+                data: { lot, lots },
+            }))
         } catch (err) {
             if (err instanceof RoomNotFoundError) {
                 res.status(404).json({ error: 'Room not found' })
@@ -163,6 +198,10 @@ router.post(
             }
             if (err instanceof RoomAccessDeniedError) {
                 res.status(403).json({ error: 'Forbidden' })
+                return
+            }
+            if (err instanceof InvalidRoomStateError) {
+                res.status(422).json({ error: err.message })
                 return
             }
             throw err
@@ -310,7 +349,12 @@ router.get(
     async (req: RoomRequest, res: Response): Promise<void> => {
         try {
             const logs = await getSellerRoomLog(req.params.roomId, req.userId, req.userRoles)
-            res.json(logs)
+            res.json(buildSellerOperationResponse({
+                message: 'Auction logs fetched',
+                nextStep: chooseNextStep(logs.room, logs.lots),
+                room: logs.room,
+                data: { logs },
+            }))
         } catch (err) {
             if (err instanceof RoomNotFoundError) {
                 res.status(404).json({ error: 'Room not found' })

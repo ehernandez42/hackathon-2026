@@ -5,6 +5,7 @@ import { generateResetToken, hashResetToken } from './resetToken'
 import { sendPasswordResetEmail } from './email'
 import { getSellerApplicationSummaryForUser } from '../seller-applications/service'
 import { assignRolesToUser, getUserAuthRecordByEmail, getUserWithRoles } from './roles'
+import { getPrimaryRole } from './userRole'
 import type { RegisterInput, LoginInput, ForgotPasswordInput, ResetPasswordInput } from './schemas'
 import type { UserRole } from '../db/types'
 import type { SellerApplicationSummary } from '../seller-applications/service'
@@ -24,6 +25,7 @@ export interface SafeUser {
     id: string
     email: string
     name: string
+    role: UserRole
     roles: UserRole[]
     created_at: Date
     seller_application: SellerApplicationSummary | null
@@ -38,6 +40,7 @@ async function toSafeUser(
         id: user.id,
         email: user.email,
         name: user.name,
+        role: getPrimaryRole(user.roles),
         roles: user.roles,
         created_at: user.created_at,
         seller_application: sellerApplication,

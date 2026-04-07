@@ -1,9 +1,9 @@
 import type { UserRole } from '../types'
 
-type RoleUser = { roles: UserRole[] } | null | undefined
+type RoleUser = { role?: UserRole; roles?: UserRole[] } | null | undefined
 
 export function hasRole(user: RoleUser, role: UserRole): boolean {
-  return !!user?.roles?.includes(role)
+  return user?.role === role || !!user?.roles?.includes(role)
 }
 
 export function isSellerCapable(user: RoleUser): boolean {

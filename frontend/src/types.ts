@@ -10,7 +10,10 @@ export interface AuthUser {
   id: string
   email: string
   name: string
+  role: UserRole
   roles: UserRole[]
+  created_at?: string
+  seller_application?: unknown
 }
 
 export interface AuctionItem {
@@ -21,12 +24,50 @@ export interface AuctionItem {
 
 export interface Room {
   id: string
+  seller_user_id?: string
   status: RoomStatus
+  title?: string
+  description?: string | null
+  starting_price_cents?: number
+  current_price_cents?: number
+  reserve_price_cents?: number | null
+  bid_count?: number
+  end_time?: string | null
+  updated_at?: string
+  last_bid_at?: string | null
   first_bid_at: string | null
   created_at: string
   closed_at: string | null
   winner_participant_id: string | null
   winning_bid_id: string | null
+}
+
+export interface CardLot {
+  id: string
+  room_id: string
+  title: string
+  player_name: string | null
+  card_set: string | null
+  year: number | null
+  card_number: string | null
+  grader: string | null
+  grade: string | null
+  notes: string | null
+  reserve_price_cents: number | null
+  created_at?: string
+  updated_at?: string
+}
+
+export interface TranscriptEntry {
+  [key: string]: unknown
+}
+
+export interface RoomLogs {
+  room: Room
+  lots: CardLot[]
+  bids: Bid[]
+  transcript: TranscriptEntry[]
+  transcript_full_text: string
 }
 
 export interface Participant {

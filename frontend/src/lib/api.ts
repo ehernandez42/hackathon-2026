@@ -10,6 +10,7 @@ export const apiPaths = {
   },
   rooms: {
     list: () => `${API_PREFIX}/rooms`,
+    mine: () => `${API_PREFIX}/rooms?mine=true`,
     detail: (roomId: string) => `${API_PREFIX}/rooms/${roomId}`,
     participants: (roomId: string) => `${API_PREFIX}/rooms/${roomId}/participants`,
     leave: (roomId: string) => `${API_PREFIX}/rooms/${roomId}/participants/me`,

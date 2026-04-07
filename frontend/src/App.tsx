@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
+import { SellerWorkflowProvider } from './context/SellerWorkflowProvider'
 import { useAuth } from './context/useAuth'
 import { Login } from './pages/Login'
 import { Lobby } from './pages/Lobby'
@@ -7,7 +8,11 @@ import { AuctionRoom } from './pages/AuctionRoom'
 import type { ReactNode } from 'react'
 import { SellerDashboard } from './pages/SellerDashboard'
 import { SellerLayout } from './pages/SellerLayout'
-import { SellerTaskPage } from './pages/SellerTaskPage'
+import { SellerAuctionCreatePage } from './pages/SellerAuctionCreatePage'
+import { SellerLotAddPage } from './pages/SellerLotAddPage'
+import { SellerAuctionStartPage } from './pages/SellerAuctionStartPage'
+import { SellerAuctionEndPage } from './pages/SellerAuctionEndPage'
+import { SellerLogsPage } from './pages/SellerLogsPage'
 import { isSellerCapable } from './utils/roles'
 
 /** Redirects unauthenticated users to the login page */
@@ -59,59 +64,11 @@ function AppRoutes() {
         }
       >
         <Route path="dashboard" element={<SellerDashboard />} />
-        <Route
-          path="auctions/create"
-          element={
-            <SellerTaskPage
-              title="Create Auction"
-              description="Prepare the seller-facing auction shell, define the event, and stage the room before inventory goes live."
-              nextStepLabel="Add Card Lot"
-              nextStepHref="/seller/lots/add"
-            />
-          }
-        />
-        <Route
-          path="lots/add"
-          element={
-            <SellerTaskPage
-              title="Add Card Lot"
-              description="Load the card lot details, verify condition notes, and prepare inventory for the auction run."
-              nextStepLabel="Start Auction"
-              nextStepHref="/seller/auctions/start"
-            />
-          }
-        />
-        <Route
-          path="auctions/start"
-          element={
-            <SellerTaskPage
-              title="Start Auction"
-              description="Trigger the live auction once the room, seller workflow, and lots are fully staged."
-              nextStepLabel="End Auction"
-              nextStepHref="/seller/auctions/end"
-            />
-          }
-        />
-        <Route
-          path="auctions/end"
-          element={
-            <SellerTaskPage
-              title="End Auction"
-              description="Close the auction flow, complete finalization, and hand the results off for settlement."
-              nextStepLabel="Auction Logs"
-              nextStepHref="/seller/logs"
-            />
-          }
-        />
-        <Route
-          path="logs"
-          element={
-            <SellerTaskPage
-              title="Auction Logs"
-              description="Inspect the seller-side event history, workflow transitions, and audit trail once the auction has ended."
-            />
-          }
-        />
+        <Route path="auctions/create" element={<SellerAuctionCreatePage />} />
+        <Route path="lots/add" element={<SellerLotAddPage />} />
+        <Route path="auctions/start" element={<SellerAuctionStartPage />} />
+        <Route path="auctions/end" element={<SellerAuctionEndPage />} />
+        <Route path="logs" element={<SellerLogsPage />} />
         <Route index element={<Navigate to="/seller/dashboard" replace />} />
       </Route>
       <Route path="*" element={<AuthenticatedHome />} />
@@ -123,7 +80,9 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <AppRoutes />
+        <SellerWorkflowProvider>
+          <AppRoutes />
+        </SellerWorkflowProvider>
       </AuthProvider>
     </BrowserRouter>
   )

@@ -20,6 +20,11 @@ const UserSchema: OpenAPIV3.SchemaObject = {
         name: {
             type: 'string',
         },
+        role: {
+            type: 'string',
+            enum: ['buyer', 'seller', 'admin'],
+            description: 'Primary effective role for route gating and UX branching',
+        },
         roles: {
             type: 'array',
             items: {
@@ -36,7 +41,7 @@ const UserSchema: OpenAPIV3.SchemaObject = {
             nullable: true,
         },
     },
-    required: ['id', 'email', 'name', 'roles', 'created_at', 'seller_application'],
+    required: ['id', 'email', 'name', 'role', 'roles', 'created_at', 'seller_application'],
 }
 
 const ErrorSchema: OpenAPIV3.SchemaObject = {
@@ -67,6 +72,46 @@ const RoomSchema: OpenAPIV3.SchemaObject = {
             type: 'string',
             enum: ['waiting', 'active', 'closed'],
         },
+        title: {
+            type: 'string',
+        },
+        description: {
+            type: 'string',
+        },
+        starting_price_cents: {
+            type: 'integer',
+        },
+        current_price_cents: {
+            type: 'integer',
+        },
+        reserve_price_cents: {
+            type: 'integer',
+            nullable: true,
+        },
+        bid_count: {
+            type: 'integer',
+        },
+        end_time: {
+            type: 'string',
+            format: 'date-time',
+            nullable: true,
+        },
+        updated_at: {
+            type: 'string',
+            format: 'date-time',
+        },
+        last_bid_at: {
+            type: 'string',
+            format: 'date-time',
+            nullable: true,
+        },
+        seller_user_id: {
+            type: 'string',
+            format: 'uuid',
+        },
+        next_transcript_sequence: {
+            type: 'integer',
+        },
         first_bid_at: {
             type: 'string',
             format: 'date-time',
@@ -96,7 +141,62 @@ const RoomSchema: OpenAPIV3.SchemaObject = {
             description: 'Bid ID of the winning bid, null if the room is not yet closed',
         },
     },
-    required: ['id', 'status', 'first_bid_at', 'created_at', 'closed_at', 'winner_participant_id', 'winning_bid_id'],
+    required: ['id', 'seller_user_id', 'status', 'title', 'description', 'starting_price_cents', 'current_price_cents', 'reserve_price_cents', 'bid_count', 'end_time', 'updated_at', 'last_bid_at', 'next_transcript_sequence', 'first_bid_at', 'created_at', 'closed_at', 'winner_participant_id', 'winning_bid_id'],
+}
+
+const CardLotSchema: OpenAPIV3.SchemaObject = {
+    type: 'object',
+    properties: {
+        id: { type: 'string', format: 'uuid' },
+        room_id: { type: 'string', format: 'uuid' },
+        title: { type: 'string' },
+        player_name: { type: 'string' },
+        card_set: { type: 'string' },
+        year: { type: 'integer', nullable: true },
+        card_number: { type: 'string', nullable: true },
+        grader: { type: 'string', nullable: true },
+        grade: { type: 'string', nullable: true },
+        notes: { type: 'string', nullable: true },
+        reserve_price_cents: { type: 'integer', nullable: true },
+        status: { type: 'string', enum: ['draft', 'queued', 'sold', 'unsold'] },
+        created_at: { type: 'string', format: 'date-time' },
+    },
+    required: ['id', 'room_id', 'title', 'player_name', 'card_set', 'year', 'card_number', 'grader', 'grade', 'notes', 'reserve_price_cents', 'status', 'created_at'],
+}
+
+const AuctionTranscriptEntrySchema: OpenAPIV3.SchemaObject = {
+    type: 'object',
+    properties: {
+        id: { type: 'string', format: 'uuid' },
+        room_id: { type: 'string', format: 'uuid' },
+        entry_type: { type: 'string' },
+        content: { type: 'string' },
+        audio_url: { type: 'string', nullable: true },
+        sequence_number: { type: 'integer' },
+        created_at: { type: 'string', format: 'date-time' },
+    },
+    required: ['id', 'room_id', 'entry_type', 'content', 'audio_url', 'sequence_number', 'created_at'],
+}
+
+const SellerRoomLogSchema: OpenAPIV3.SchemaObject = {
+    type: 'object',
+    properties: {
+        room: { $ref: '#/components/schemas/Room' },
+        lots: {
+            type: 'array',
+            items: { $ref: '#/components/schemas/CardLot' },
+        },
+        bids: {
+            type: 'array',
+            items: { $ref: '#/components/schemas/Bid' },
+        },
+        transcript: {
+            type: 'array',
+            items: { $ref: '#/components/schemas/AuctionTranscriptEntry' },
+        },
+        transcript_full_text: { type: 'string' },
+    },
+    required: ['room', 'lots', 'bids', 'transcript', 'transcript_full_text'],
 }
 
 const ParticipantSchema: OpenAPIV3.SchemaObject = {
@@ -443,6 +543,62 @@ const CloseRoomRequestBody: OpenAPIV3.SchemaObject = {
     required: ['winning_bid_id'],
 }
 
+const CreateRoomRequestBody: OpenAPIV3.SchemaObject = {
+    type: 'object',
+    properties: {
+        title: { type: 'string', minLength: 1, maxLength: 255 },
+        description: { type: 'string', maxLength: 5000 },
+        starting_price: {
+            type: 'string',
+            pattern: '^\\d+(\\.\\d{1,2})?$',
+        },
+        reserve_price: {
+            type: 'string',
+            pattern: '^\\d+(\\.\\d{1,2})?$',
+        },
+        end_time: {
+            type: 'string',
+            format: 'date-time',
+        },
+    },
+}
+
+const AddCardLotRequestBody: OpenAPIV3.SchemaObject = {
+    type: 'object',
+    properties: {
+        title: { type: 'string', minLength: 1, maxLength: 255 },
+        player_name: { type: 'string', minLength: 1, maxLength: 255 },
+        card_set: { type: 'string', minLength: 1, maxLength: 255 },
+        year: { type: 'integer', minimum: 1800, maximum: 3000 },
+        card_number: { type: 'string', maxLength: 64 },
+        grader: { type: 'string', maxLength: 64 },
+        grade: { type: 'string', maxLength: 64 },
+        notes: { type: 'string', maxLength: 5000 },
+        reserve_price: {
+            type: 'string',
+            pattern: '^\\d+(\\.\\d{1,2})?$',
+        },
+    },
+    required: ['title', 'player_name', 'card_set'],
+}
+
+const SellerOperationResponseSchema: OpenAPIV3.SchemaObject = {
+    type: 'object',
+    properties: {
+        message: { type: 'string' },
+        next_step: {
+            type: 'string',
+            enum: ['create_room', 'add_lots', 'activate_room', 'close_room', 'view_logs'],
+        },
+        room: { $ref: '#/components/schemas/Room' },
+        data: {
+            type: 'object',
+            additionalProperties: true,
+        },
+    },
+    required: ['message', 'next_step', 'room', 'data'],
+}
+
 const ResetPasswordRequestBody: OpenAPIV3.SchemaObject = {
     type: 'object',
     properties: {
@@ -578,10 +734,14 @@ export const swaggerDocument: OpenAPIV3.Document = {
             SellerApplication: SellerApplicationSchema,
             SellerApplicationAdmin: SellerApplicationAdminSchema,
             Room: RoomSchema,
+            CardLot: CardLotSchema,
             Participant: ParticipantSchema,
             Bid: BidSchema,
+            AuctionTranscriptEntry: AuctionTranscriptEntrySchema,
+            SellerRoomLog: SellerRoomLogSchema,
             Error: ErrorSchema,
             Message: MessageSchema,
+            SellerOperationResponse: SellerOperationResponseSchema,
             ValidationError: ValidationErrorSchema,
             RegisterRequest: RegisterRequestBody,
             LoginRequest: LoginRequestBody,
@@ -592,6 +752,8 @@ export const swaggerDocument: OpenAPIV3.Document = {
             JoinRoomRequest: JoinRoomRequestBody,
             PlaceBidRequest: PlaceBidRequestBody,
             CloseRoomRequest: CloseRoomRequestBody,
+            CreateRoomRequest: CreateRoomRequestBody,
+            AddCardLotRequest: AddCardLotRequestBody,
         },
     },
     paths: {
@@ -713,6 +875,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
                                         id: '018e1234-5678-7abc-def0-0123456789ab',
                                         email: 'jane@example.com',
                                         name: 'Jane Smith',
+                                        role: 'buyer',
                                         roles: ['buyer'],
                                         created_at: '2026-03-01T12:00:00.000Z',
                                         seller_application: null,
@@ -854,6 +1017,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
                                         id: '018e1234-5678-7abc-def0-0123456789ab',
                                         email: 'jane@example.com',
                                         name: 'Jane Smith',
+                                        role: 'buyer',
                                         roles: ['buyer'],
                                         created_at: '2026-03-01T12:00:00.000Z',
                                         seller_application: {
@@ -1332,20 +1496,22 @@ export const swaggerDocument: OpenAPIV3.Document = {
             post: {
                 tags: ['Rooms'],
                 summary: 'Create a new auction room',
-                description: 'Creates a new room in `waiting` status. Requires the `seller` or `admin` role assignment.',
+                description: 'Creates a new room in `waiting` status. This is the canonical REST seller workflow entry point. Requires the `seller` or `admin` role assignment.',
                 security: [{ bearerAuth: [] }],
+                requestBody: {
+                    required: false,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/CreateRoomRequest' },
+                        },
+                    },
+                },
                 responses: {
                     '201': {
                         description: 'Room created',
                         content: {
                             'application/json': {
-                                schema: {
-                                    type: 'object',
-                                    properties: {
-                                        room: { $ref: '#/components/schemas/Room' },
-                                    },
-                                    required: ['room'],
-                                },
+                                schema: { $ref: '#/components/schemas/SellerOperationResponse' },
                             },
                         },
                     },
@@ -1359,6 +1525,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
                             },
                         },
                     },
+                    '422': validationErrorResponse,
                     '500': internalErrorResponse,
                 },
             },
@@ -1451,7 +1618,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
             patch: {
                 tags: ['Rooms'],
                 summary: 'Activate a waiting room',
-                description: 'Moves a room from `waiting` to `active`. Requires the `seller` or `admin` role assignment.',
+                description: 'Moves a room from `waiting` to `active`. This seller workflow action stays on REST; `/ws` is only for live room updates after activation. Requires the `seller` or `admin` role assignment and at least one associated lot.',
                 security: [{ bearerAuth: [] }],
                 parameters: [
                     {
@@ -1467,13 +1634,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
                         description: 'Room activated',
                         content: {
                             'application/json': {
-                                schema: {
-                                    type: 'object',
-                                    properties: {
-                                        room: { $ref: '#/components/schemas/Room' },
-                                    },
-                                    required: ['room'],
-                                },
+                                schema: { $ref: '#/components/schemas/SellerOperationResponse' },
                             },
                         },
                     },
@@ -1496,6 +1657,14 @@ export const swaggerDocument: OpenAPIV3.Document = {
                             },
                         },
                     },
+                    '422': {
+                        description: 'Room cannot be activated in its current state',
+                        content: {
+                            'application/json': {
+                                schema: { $ref: '#/components/schemas/Error' },
+                            },
+                        },
+                    },
                     '500': internalErrorResponse,
                 },
             },
@@ -1505,7 +1674,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
             patch: {
                 tags: ['Rooms'],
                 summary: 'Close a room and record the winning bid',
-                description: 'Closes the room and records the winning bid. Requires the `seller` or `admin` role assignment.',
+                description: 'Closes an active room and returns seller log data for review. This seller workflow action is REST-only. Requires the `seller` or `admin` role assignment.',
                 security: [{ bearerAuth: [] }],
                 parameters: [
                     {
@@ -1530,13 +1699,7 @@ export const swaggerDocument: OpenAPIV3.Document = {
                         description: 'Room closed',
                         content: {
                             'application/json': {
-                                schema: {
-                                    type: 'object',
-                                    properties: {
-                                        room: { $ref: '#/components/schemas/Room' },
-                                    },
-                                    required: ['room'],
-                                },
+                                schema: { $ref: '#/components/schemas/SellerOperationResponse' },
                             },
                         },
                     },
@@ -1649,6 +1812,111 @@ export const swaggerDocument: OpenAPIV3.Document = {
                         },
                     },
                     '401': unauthorizedResponse,
+                    '500': internalErrorResponse,
+                },
+            },
+        },
+
+        '/rooms/{roomId}/lots': {
+            post: {
+                tags: ['Rooms'],
+                summary: 'Add a lot to a waiting room',
+                description: 'Adds a lot to the seller workflow while the room is still in `waiting` status.',
+                security: [{ bearerAuth: [] }],
+                parameters: [
+                    {
+                        name: 'roomId',
+                        in: 'path',
+                        required: true,
+                        description: 'UUID of the auction room',
+                        schema: { type: 'string', format: 'uuid' },
+                    },
+                ],
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/AddCardLotRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    '201': {
+                        description: 'Lot added',
+                        content: {
+                            'application/json': {
+                                schema: { $ref: '#/components/schemas/SellerOperationResponse' },
+                            },
+                        },
+                    },
+                    '401': unauthorizedResponse,
+                    '403': {
+                        description: 'Forbidden',
+                        content: {
+                            'application/json': {
+                                schema: { $ref: '#/components/schemas/Error' },
+                                example: { error: 'Forbidden' },
+                            },
+                        },
+                    },
+                    '404': {
+                        description: 'Room not found',
+                        content: {
+                            'application/json': {
+                                schema: { $ref: '#/components/schemas/Error' },
+                                example: { error: 'Room not found' },
+                            },
+                        },
+                    },
+                    '422': validationErrorResponse,
+                    '500': internalErrorResponse,
+                },
+            },
+        },
+
+        '/rooms/{roomId}/logs': {
+            get: {
+                tags: ['Rooms'],
+                summary: 'Fetch seller auction logs',
+                description: 'Returns the canonical seller review payload after closeout, including room state, lots, bids, and transcript history.',
+                security: [{ bearerAuth: [] }],
+                parameters: [
+                    {
+                        name: 'roomId',
+                        in: 'path',
+                        required: true,
+                        description: 'UUID of the auction room',
+                        schema: { type: 'string', format: 'uuid' },
+                    },
+                ],
+                responses: {
+                    '200': {
+                        description: 'Seller logs fetched',
+                        content: {
+                            'application/json': {
+                                schema: { $ref: '#/components/schemas/SellerOperationResponse' },
+                            },
+                        },
+                    },
+                    '401': unauthorizedResponse,
+                    '403': {
+                        description: 'Forbidden',
+                        content: {
+                            'application/json': {
+                                schema: { $ref: '#/components/schemas/Error' },
+                                example: { error: 'Forbidden' },
+                            },
+                        },
+                    },
+                    '404': {
+                        description: 'Room not found',
+                        content: {
+                            'application/json': {
+                                schema: { $ref: '#/components/schemas/Error' },
+                                example: { error: 'Room not found' },
+                            },
+                        },
+                    },
                     '500': internalErrorResponse,
                 },
             },

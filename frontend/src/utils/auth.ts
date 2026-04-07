@@ -13,6 +13,7 @@ function isAuthUser(value: unknown): value is AuthUser {
     typeof candidate.id === 'string' &&
     typeof candidate.email === 'string' &&
     typeof candidate.name === 'string' &&
+    typeof candidate.role === 'string' &&
     Array.isArray(candidate.roles) &&
     candidate.roles.every((role) => typeof role === 'string')
   )

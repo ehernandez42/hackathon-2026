@@ -156,6 +156,35 @@
   gap: 20px;
 }
 
+.seller-dashboard-status {
+  max-width: 1100px;
+  margin: 0 auto 28px;
+}
+
+.seller-dashboard-status__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.seller-dashboard-status__card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: rgba(26, 26, 31, 0.88);
+}
+
+.seller-dashboard-status__label {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
 .seller-flow__header {
   display: flex;
   flex-direction: column;
@@ -236,6 +265,12 @@
   line-height: 1.55;
 }
 
+.seller-flow__card-meta {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
 .seller-flow__card-link {
   margin-top: auto;
   color: var(--text-primary);
@@ -245,6 +280,10 @@
 .seller-detail {
   width: 100%;
   max-width: 860px;
+}
+
+.seller-detail--workflow {
+  max-width: 920px;
 }
 
 .seller-detail__breadcrumbs {
@@ -282,6 +321,53 @@
   border-radius: 12px;
 }
 
+.seller-detail__notice--danger {
+  border-left-color: #ef4444;
+  color: #fecaca;
+  background: rgba(239, 68, 68, 0.08);
+}
+
+.seller-detail__notice--success {
+  border-left-color: #22c55e;
+  color: #bbf7d0;
+  background: rgba(34, 197, 94, 0.08);
+}
+
+.seller-detail__section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.seller-detail__section-header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.seller-detail__section-title {
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.seller-detail__section-copy {
+  color: var(--text-secondary);
+  font-size: 0.92rem;
+}
+
+.seller-detail__checklist {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--text-secondary);
+}
+
+.seller-detail__checklist-item {
+  line-height: 1.6;
+}
+
 .seller-detail__actions {
   display: flex;
   gap: 12px;
@@ -307,9 +393,127 @@
 .seller-detail__button--secondary {
   border: 1px solid var(--border);
   color: var(--text-secondary);
+  background: transparent;
+}
+
+.seller-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.seller-form__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.seller-form__field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.seller-form__field--full {
+  grid-column: 1 / -1;
+}
+
+.seller-form__label {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.seller-form__input {
+  width: 100%;
+  min-height: 46px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-primary);
+  padding: 0 14px;
+}
+
+.seller-form__textarea {
+  padding: 14px;
+  min-height: 120px;
+  resize: vertical;
+}
+
+.seller-form__select {
+  appearance: none;
+}
+
+.seller-room-summary {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.seller-room-summary div {
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+}
+
+.seller-room-summary dt {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+  margin-bottom: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.seller-room-summary dd {
+  margin: 0;
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.seller-lot-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.seller-lot-list__item {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-secondary);
+}
+
+.seller-lot-list__item strong {
+  color: var(--text-primary);
+}
+
+.seller-log-text {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.03);
+  padding: 16px;
+}
+
+.seller-log-text pre {
+  margin: 12px 0 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text-secondary);
+  font-family: inherit;
 }
 
 @media (max-width: 1100px) {
+  .seller-dashboard-status__grid,
   .seller-flow__list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -339,6 +543,12 @@
   }
 
   .seller-flow__list {
+    grid-template-columns: 1fr;
+  }
+
+  .seller-dashboard-status__grid,
+  .seller-form__grid,
+  .seller-room-summary {
     grid-template-columns: 1fr;
   }
 

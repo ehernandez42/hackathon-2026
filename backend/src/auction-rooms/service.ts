@@ -82,8 +82,23 @@ export class RoomAccessDeniedError extends Error {
     }
 }
 
+export class InvalidRoomStateError extends Error {
+    constructor(message: string) {
+        super(message)
+        this.name = 'InvalidRoomStateError'
+    }
+}
+
+export class RoomLotsRequiredError extends Error {
+    constructor() {
+        super('Room must contain at least one lot before activation')
+        this.name = 'RoomLotsRequiredError'
+    }
+}
+
 export interface SellerRoomLog {
     room: Room
+    lots: CardLot[]
     bids: Bid[]
     transcript: Array<{
         id: string
@@ -149,10 +164,12 @@ export async function listRooms(status?: RoomStatus, sellerUserId?: string): Pro
 
 export async function activateRoom(roomId: string, userId: string, userRoles: UserRole[]): Promise<Room> {
     await assertRoomManageAccess(roomId, userId, userRoles)
+    await assertRoomHasLots(roomId)
     const room = await activateRoomRecord(roomId)
 
     if (!room) {
-        throw new RoomNotFoundError()
+        const existingRoom = await getRoom(roomId)
+        throw new InvalidRoomStateError(`Room must be in waiting status to activate; current status is ${existingRoom.status}`)
     }
 
     return room
@@ -213,7 +230,11 @@ export async function addCardLot(
     userRoles: UserRole[],
     input: AddCardLotInput,
 ): Promise<CardLot> {
-    await assertRoomManageAccess(roomId, userId, userRoles)
+    const room = await assertRoomManageAccess(roomId, userId, userRoles)
+
+    if (room.status !== 'waiting') {
+        throw new InvalidRoomStateError(`Lots can only be added while the room is waiting; current status is ${room.status}`)
+    }
 
     return appDb
         .insertInto('card_lots')
@@ -307,7 +328,11 @@ export async function closeRoom(
     userRoles: UserRole[],
     winningBidId?: string,
 ): Promise<Room> {
-    await assertRoomManageAccess(roomId, userId, userRoles)
+    const managedRoom = await assertRoomManageAccess(roomId, userId, userRoles)
+
+    if (managedRoom.status !== 'active') {
+        throw new InvalidRoomStateError(`Room must be active to close; current status is ${managedRoom.status}`)
+    }
 
     if (winningBidId) {
         const leadingBidId = await getLeadingBidId(roomId)
@@ -332,8 +357,14 @@ export async function getSellerRoomLog(
 ): Promise<SellerRoomLog> {
     await assertRoomManageAccess(roomId, userId, userRoles)
 
-    const [room, bids, transcript, transcriptLines] = await Promise.all([
+    const [room, lots, bids, transcript, transcriptLines] = await Promise.all([
         getRoom(roomId),
+        appDb
+            .selectFrom('card_lots')
+            .selectAll()
+            .where('room_id', '=', roomId)
+            .orderBy('created_at', 'asc')
+            .execute(),
         appDb
             .selectFrom('bids')
             .selectAll()
@@ -356,6 +387,7 @@ export async function getSellerRoomLog(
 
     return {
         room,
+        lots,
         bids,
         transcript,
         transcript_full_text: transcriptLines.map((entry) => entry.content).join('\n'),
@@ -366,10 +398,10 @@ async function assertRoomManageAccess(
     roomId: string,
     userId: string,
     userRoles: UserRole[],
-): Promise<void> {
+): Promise<Pick<Room, 'id' | 'seller_user_id' | 'status'>> {
     const room = await appDb
         .selectFrom('rooms')
-        .select(['id', 'seller_user_id'])
+        .select(['id', 'seller_user_id', 'status'])
         .where('id', '=', roomId)
         .executeTakeFirst()
 
@@ -379,6 +411,20 @@ async function assertRoomManageAccess(
 
     if (!hasRole(userRoles, 'admin') && room.seller_user_id !== userId) {
         throw new RoomAccessDeniedError()
+    }
+
+    return room
+}
+
+async function assertRoomHasLots(roomId: string): Promise<void> {
+    const lot = await appDb
+        .selectFrom('card_lots')
+        .select(['id'])
+        .where('room_id', '=', roomId)
+        .executeTakeFirst()
+
+    if (!lot) {
+        throw new RoomLotsRequiredError()
     }
 }
 

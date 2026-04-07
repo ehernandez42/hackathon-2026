@@ -12,10 +12,6 @@ interface RoomsResponse {
   rooms: Room[]
 }
 
-interface CreateRoomResponse {
-  room: Room
-}
-
 interface JoinRoomResponse {
   participant: {
     id: string
@@ -47,7 +43,6 @@ export function Lobby() {
   const navigate = useNavigate()
   const [rooms, setRooms] = useState<Room[]>([])
   const [isLoading, setIsLoading] = useState(true)
-  const [isCreating, setIsCreating] = useState(false)
   const [joiningRoomId, setJoiningRoomId] = useState<string | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [screenName, setScreenName] = useState(user?.name ?? '')
@@ -79,32 +74,6 @@ export function Lobby() {
     const interval = setInterval(() => { void fetchRooms() }, 10_000)
     return () => clearInterval(interval)
   }, [fetchRooms])
-
-  const handleCreateRoom = async () => {
-    if (!token) return
-    setIsCreating(true)
-    setErrorMessage(null)
-    try {
-      const res = await apiFetch(apiPaths.rooms.list(), {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      })
-      const data = (await res.json()) as CreateRoomResponse & { error?: string }
-      if (!res.ok) {
-        setErrorMessage(data.error ?? 'Failed to create room')
-        return
-      }
-      await fetchRooms()
-      // Prompt for screen name to join the new room
-      setPendingJoinRoomId(data.room.id)
-    } catch {
-      setErrorMessage('Network error — please try again.')
-    } finally {
-      setIsCreating(false)
-    }
-  }
 
   const handleJoinRoom = async (roomId: string, chosenScreenName: string) => {
     if (!token) return
@@ -189,10 +158,9 @@ export function Lobby() {
               <button
                 type="button"
                 className="lobby__create-btn"
-                onClick={() => { void handleCreateRoom() }}
-                disabled={isCreating}
+                onClick={() => navigate('/seller/auctions/create')}
               >
-                {isCreating ? 'Creating...' : '+ New Room'}
+                Create Auction
               </button>
             )}
           </div>
