@@ -1,4 +1,4 @@
-const API_PREFIX = ''
+const API_PREFIX = '/api'
 
 export const apiPaths = {
   auth: {
