@@ -3,16 +3,27 @@ import type { ConnectedParticipant, RoomSubscription } from '../types'
 
 const subscriptions = new Map<string, RoomSubscription>()
 
-export function subscribeToRoom(roomId: string, ws: WebSocket, participant: ConnectedParticipant): void {
+export function subscribeToRoom(
+    roomId: string,
+    ws: WebSocket,
+    participant: ConnectedParticipant,
+): { joinedUser: boolean } {
     const room = subscriptions.get(roomId) ?? { sockets: new Map() }
+    const joinedUser = !Array.from(room.sockets.values()).some((entry) => entry.userId === participant.userId)
+
     room.sockets.set(ws, participant)
     subscriptions.set(roomId, room)
+
+    return { joinedUser }
 }
 
-export function unsubscribeFromRoom(roomId: string, ws: WebSocket): ConnectedParticipant | undefined {
+export function unsubscribeFromRoom(
+    roomId: string,
+    ws: WebSocket,
+): { participant: ConnectedParticipant | undefined; removedLastSocketForUser: boolean } {
     const room = subscriptions.get(roomId)
     if (!room) {
-        return undefined
+        return { participant: undefined, removedLastSocketForUser: false }
     }
 
     const participant = room.sockets.get(ws)
@@ -20,13 +31,20 @@ export function unsubscribeFromRoom(roomId: string, ws: WebSocket): ConnectedPar
 
     if (room.sockets.size === 0) {
         subscriptions.delete(roomId)
+        return { participant, removedLastSocketForUser: Boolean(participant) }
     }
 
-    return participant
+    const removedLastSocketForUser = participant
+        ? !Array.from(room.sockets.values()).some((entry) => entry.userId === participant.userId)
+        : false
+
+    return { participant, removedLastSocketForUser }
 }
 
-export function unsubscribeSocket(ws: WebSocket): Array<{ roomId: string; participant: ConnectedParticipant }> {
-    const removals: Array<{ roomId: string; participant: ConnectedParticipant }> = []
+export function unsubscribeSocket(
+    ws: WebSocket,
+): Array<{ roomId: string; participant: ConnectedParticipant; removedLastSocketForUser: boolean }> {
+    const removals: Array<{ roomId: string; participant: ConnectedParticipant; removedLastSocketForUser: boolean }> = []
 
     for (const [roomId, room] of subscriptions) {
         const participant = room.sockets.get(ws)
@@ -35,11 +53,36 @@ export function unsubscribeSocket(ws: WebSocket): Array<{ roomId: string; partic
         }
 
         room.sockets.delete(ws)
-        removals.push({ roomId, participant })
+        const removedLastSocketForUser = !Array.from(room.sockets.values()).some((entry) => entry.userId === participant.userId)
+        removals.push({ roomId, participant, removedLastSocketForUser })
 
         if (room.sockets.size === 0) {
             subscriptions.delete(roomId)
         }
+    }
+
+    return removals
+}
+
+export function unsubscribeParticipantFromRoom(roomId: string, userId: string): ConnectedParticipant[] {
+    const room = subscriptions.get(roomId)
+    if (!room) {
+        return []
+    }
+
+    const removals: ConnectedParticipant[] = []
+
+    for (const [ws, participant] of room.sockets) {
+        if (participant.userId !== userId) {
+            continue
+        }
+
+        room.sockets.delete(ws)
+        removals.push(participant)
+    }
+
+    if (room.sockets.size === 0) {
+        subscriptions.delete(roomId)
     }
 
     return removals
@@ -51,10 +94,14 @@ export function listRoomParticipants(roomId: string): Array<{ userId: string; us
         return []
     }
 
-    return Array.from(room.sockets.values()).map((participant) => ({
-        userId: participant.userId,
-        username: participant.username,
-    }))
+    return Array.from(
+        new Map(
+            Array.from(room.sockets.values()).map((participant) => [
+                participant.userId,
+                { userId: participant.userId, username: participant.username },
+            ]),
+        ).values(),
+    )
 }
 
 export function sendToRoom(roomId: string, message: object): void {
@@ -67,6 +114,19 @@ export function sendToRoom(roomId: string, message: object): void {
     for (const [ws] of room.sockets) {
         if (ws.readyState === ws.OPEN) {
             ws.send(payload)
+        }
+    }
+}
+
+export function sendBinaryToRoom(roomId: string, payload: Buffer): void {
+    const room = subscriptions.get(roomId)
+    if (!room) {
+        return
+    }
+
+    for (const [ws] of room.sockets) {
+        if (ws.readyState === ws.OPEN) {
+            ws.send(payload, { binary: true })
         }
     }
 }

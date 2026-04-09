@@ -20,6 +20,8 @@ const INITIAL_STATE: AuctionState = {
   bidHistory: [],
   lastRejectionReason: null,
   auctionEndResult: null,
+  hasReceivedRoomState: false,
+  lastErrorMessage: null,
 }
 
 // ---------------------------------------------------------------------------
@@ -54,6 +56,8 @@ function auctionReducer(state: AuctionState, action: Action): AuctionState {
         timeRemaining: msg.timeRemaining,
         status: msg.status,
         participants,
+        hasReceivedRoomState: true,
+        lastErrorMessage: null,
       }
     }
 
@@ -113,6 +117,8 @@ function auctionReducer(state: AuctionState, action: Action): AuctionState {
         highestBidder: null,
         status: 'active',
         auctionEndResult: null,
+        hasReceivedRoomState: true,
+        lastErrorMessage: null,
       }
     }
 
@@ -122,6 +128,13 @@ function auctionReducer(state: AuctionState, action: Action): AuctionState {
         status: 'ended',
         timeRemaining: 0,
         auctionEndResult: msg,
+      }
+    }
+
+    case 'error': {
+      return {
+        ...state,
+        lastErrorMessage: msg.message,
       }
     }
 

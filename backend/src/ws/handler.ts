@@ -1,37 +1,41 @@
-import { WebSocketServer, type WebSocket } from 'ws'
+import { promises as fs } from 'node:fs'
+import path from 'node:path'
+import { WebSocketServer, type RawData, type WebSocket } from 'ws'
 import type { IncomingMessage, Server } from 'node:http'
 import { URL } from 'node:url'
 import { verifyToken } from '../auth/jwt'
-import { getParticipants } from '../auction-rooms/service'
+import { appDb } from '../db/index'
+import { getAuctionState, placeBid } from '../services/biddingService'
+import { auctionEventBus } from '../services/auctionEventBus'
+import { joinRoom, leaveRoom, AlreadyJoinedError, getParticipant } from '../auction-rooms/service'
 import type {
+    AuctionEndMessage,
+    AuctionItem,
     ClientMessage,
     ConnectedParticipant,
-    BidRejectedMessage,
+    RoomStateMessage,
 } from '../types'
-import { listTranscriptEntries } from '../services/transcriptService'
-import { getAuctionState, placeBid } from '../services/biddingService'
-import { listRoomParticipants, sendToRoom, subscribeToRoom, unsubscribeFromRoom, unsubscribeSocket } from './rooms'
-import { decimalStringToCents, formatCents } from '../services/currency'
-import { auctionEventBus } from '../services/auctionEventBus'
-import { appDb } from '../db/index'
-import { toTranscriptPayload } from '../types'
-import { config } from '../config'
+import { sendBinaryToRoom, listRoomParticipants, sendToRoom, subscribeToRoom, unsubscribeFromRoom, unsubscribeSocket } from './rooms'
 
 let bridgeInitialized = false
+let countdownsInitialized = false
+
+const roomCountdowns = new Map<string, { endTime: Date; timer: ReturnType<typeof setInterval>; lastTick: number | null }>()
 
 export function attachWebSocketServer(httpServer: Server): WebSocketServer {
     initializeWebSocketEventBridge()
 
     const wss = new WebSocketServer({ noServer: true })
-    const websocketPath = `${config.apiBasePath}/ws` || '/ws'
 
     httpServer.on('upgrade', (req: IncomingMessage, socket, head) => {
-        if (!req.url?.startsWith(websocketPath)) {
+        const parsed = new URL(req.url ?? '', 'http://localhost')
+
+        if (parsed.pathname !== '/ws') {
             socket.destroy()
             return
         }
 
-        authenticateUpgrade(req)
+        authenticateUpgrade(parsed)
             .then((participant) => {
                 wss.handleUpgrade(req, socket, head, (ws) => {
                     wss.emit('connection', ws, req, participant)
@@ -44,7 +48,11 @@ export function attachWebSocketServer(httpServer: Server): WebSocketServer {
     })
 
     wss.on('connection', (ws: WebSocket, _req: IncomingMessage, participant: ConnectedParticipant) => {
-        ws.on('message', (raw) => {
+        ws.on('message', (raw: RawData, isBinary: boolean) => {
+            if (isBinary) {
+                return
+            }
+
             handleMessage(ws, participant, raw.toString()).catch((err) => {
                 console.error('[WS] Unhandled error in message handler:', err)
                 sendToClient(ws, { type: 'error', message: 'Internal server error' })
@@ -52,7 +60,7 @@ export function attachWebSocketServer(httpServer: Server): WebSocketServer {
         })
 
         ws.on('close', () => {
-            handleDisconnect(ws)
+            void handleDisconnect(ws)
         })
 
         ws.on('error', (err) => {
@@ -63,16 +71,25 @@ export function attachWebSocketServer(httpServer: Server): WebSocketServer {
     return wss
 }
 
-async function authenticateUpgrade(req: IncomingMessage): Promise<ConnectedParticipant> {
-    const parsed = new URL(req.url ?? '', 'http://localhost')
-    const token = parsed.searchParams.get('token')
+async function authenticateUpgrade(parsedUrl: URL): Promise<ConnectedParticipant> {
+    const token = parsedUrl.searchParams.get('token')
 
     if (!token) {
         throw new Error('Missing token')
     }
 
     const payload = await verifyToken(token, 'access')
-    return { userId: payload.sub, username: payload.sub }
+    const user = await appDb
+        .selectFrom('users')
+        .select(['id', 'name'])
+        .where('id', '=', payload.sub)
+        .executeTakeFirst()
+
+    if (!user) {
+        throw new Error('User not found')
+    }
+
+    return { userId: user.id, username: user.name }
 }
 
 async function handleMessage(ws: WebSocket, participant: ConnectedParticipant, raw: string): Promise<void> {
@@ -87,18 +104,13 @@ async function handleMessage(ws: WebSocket, participant: ConnectedParticipant, r
 
     switch (message.type) {
         case 'join_room':
-        case 'auction:subscribe':
-            await handleSubscribe(ws, participant, message.roomId)
+            await handleJoinRoom(ws, participant, message.roomId)
             break
         case 'leave_room':
-        case 'auction:unsubscribe':
-            handleUnsubscribe(ws, message.roomId)
+            await handleLeaveRoom(ws, participant.userId, message.roomId)
             break
         case 'place_bid':
-            await handlePlaceBid(ws, participant, message.roomId, Math.round(message.amount * 100))
-            break
-        case 'bid:place':
-            await handlePlaceBid(ws, participant, message.roomId, message.amountCents)
+            await handlePlaceBid(ws, participant, message.roomId, message.amount)
             break
         case 'ping':
             sendToClient(ws, { type: 'pong' })
@@ -108,64 +120,69 @@ async function handleMessage(ws: WebSocket, participant: ConnectedParticipant, r
     }
 }
 
-async function handleSubscribe(ws: WebSocket, participant: ConnectedParticipant, roomId: string): Promise<void> {
+async function handleJoinRoom(ws: WebSocket, participant: ConnectedParticipant, roomId: string): Promise<void> {
     if (!roomId) {
         sendToClient(ws, { type: 'error', message: 'roomId is required' })
         return
     }
 
-    const auctionState = await getAuctionState(roomId)
-    if (!auctionState) {
+    const roomState = await getAuctionState(roomId)
+    if (!roomState) {
         sendToClient(ws, { type: 'error', message: 'Room not found' })
         return
     }
 
-    let username = participant.username
-    const dbParticipants = await getParticipants(roomId)
-    const record = dbParticipants.find((entry) => entry.user_id === participant.userId)
-    if (record) {
-        username = record.screen_name
+    const resolvedParticipant = roomState.room.status === 'closed'
+        ? participant
+        : await ensureParticipant(roomId, participant)
+    const { joinedUser } = subscribeToRoom(roomId, ws, resolvedParticipant)
+
+    sendToClient(ws, await buildRoomStateMessage(roomId))
+
+    if (joinedUser) {
+        sendToRoom(roomId, {
+            type: 'participant_joined',
+            userId: resolvedParticipant.userId,
+            username: resolvedParticipant.username,
+        })
     }
-
-    const resolvedParticipant: ConnectedParticipant = { userId: participant.userId, username }
-    subscribeToRoom(roomId, ws, resolvedParticipant)
-
-    const transcript = await listTranscriptEntries(roomId, 25)
-
-    sendToClient(ws, {
-        type: 'auction:state',
-        room: {
-            id: auctionState.room.id,
-            title: auctionState.room.title,
-            description: auctionState.room.description,
-            status: auctionState.room.status,
-            startingPriceCents: auctionState.room.starting_price_cents,
-            currentPriceCents: auctionState.room.current_price_cents,
-            bidCount: auctionState.room.bid_count,
-            endTime: auctionState.room.end_time ? auctionState.room.end_time.toISOString() : null,
-        },
-        leadingBidder: auctionState.leadingBidder,
-        participants: listRoomParticipants(roomId),
-        transcript: transcript.map(toTranscriptPayload),
-    })
-
-    sendToRoom(roomId, {
-        type: 'participant_joined',
-        userId: resolvedParticipant.userId,
-        username: resolvedParticipant.username,
-    })
 }
 
-function handleUnsubscribe(ws: WebSocket, roomId: string): void {
-    const removed = unsubscribeFromRoom(roomId, ws)
-    if (!removed) {
+async function ensureParticipant(roomId: string, participant: ConnectedParticipant): Promise<ConnectedParticipant> {
+    try {
+        const joinedParticipant = await joinRoom(roomId, participant.userId, participant.username)
+        return {
+            userId: joinedParticipant.user_id,
+            username: joinedParticipant.screen_name,
+        }
+    } catch (err) {
+        if (!(err instanceof AlreadyJoinedError)) {
+            throw err
+        }
+
+        const existingParticipant = await getParticipant(roomId, participant.userId)
+        if (!existingParticipant) {
+            throw err
+        }
+
+        return {
+            userId: existingParticipant.user_id,
+            username: existingParticipant.screen_name,
+        }
+    }
+}
+
+async function handleLeaveRoom(ws: WebSocket, userId: string, roomId: string): Promise<void> {
+    const { participant, removedLastSocketForUser } = unsubscribeFromRoom(roomId, ws)
+    if (!participant || !removedLastSocketForUser) {
         return
     }
 
+    await leaveRoom(roomId, userId)
     sendToRoom(roomId, {
         type: 'participant_left',
-        userId: removed.userId,
-        username: removed.username,
+        userId: participant.userId,
+        username: participant.username,
     })
 }
 
@@ -173,10 +190,11 @@ async function handlePlaceBid(
     ws: WebSocket,
     participant: ConnectedParticipant,
     roomId: string,
-    amountCents: number,
+    amount: number,
 ): Promise<void> {
-    if (!Number.isInteger(amountCents) || amountCents <= 0) {
-        sendRejected(ws, roomId, 'Invalid bid amount')
+    const amountCents = Math.round(amount * 100)
+    if (!Number.isFinite(amount) || !Number.isInteger(amountCents) || amountCents <= 0) {
+        sendRejected(ws, 'Invalid bid amount')
         return
     }
 
@@ -188,31 +206,19 @@ async function handlePlaceBid(
     })
 
     if (!result.success) {
-        sendRejected(ws, roomId, rejectionReasonText(result.reason))
-        return
+        sendRejected(ws, rejectionReasonText(result.reason))
     }
-
-    sendToClient(ws, {
-        type: 'bid:accepted',
-        roomId,
-        bid: {
-            id: result.bid.id,
-            userId: result.bid.userId,
-            displayName: result.bid.displayName,
-            amountCents: result.bid.amountCents,
-            createdAt: result.bid.createdAt.toISOString(),
-        },
-        room: {
-            currentPriceCents: result.room.currentPriceCents,
-            bidCount: result.room.bidCount,
-            endTime: result.room.endTime.toISOString(),
-            status: result.room.status,
-        },
-    })
 }
 
-function handleDisconnect(ws: WebSocket): void {
-    for (const removal of unsubscribeSocket(ws)) {
+async function handleDisconnect(ws: WebSocket): Promise<void> {
+    const removals = unsubscribeSocket(ws)
+
+    for (const removal of removals) {
+        if (!removal.removedLastSocketForUser) {
+            continue
+        }
+
+        await leaveRoom(removal.roomId, removal.participant.userId)
         sendToRoom(removal.roomId, {
             type: 'participant_left',
             userId: removal.participant.userId,
@@ -230,9 +236,9 @@ function rejectionReasonText(reason: string): string {
         case 'auction_expired':
             return 'Auction has expired'
         case 'not_a_participant':
-            return 'You are not a participant in this room'
+            return 'You must join the room before bidding'
         case 'bid_too_low':
-            return 'Bid must exceed current bid plus minimum increment'
+            return 'Bid must exceed the current bid'
         case 'already_highest':
             return 'You are already the highest bidder'
         case 'rate_limited':
@@ -242,13 +248,8 @@ function rejectionReasonText(reason: string): string {
     }
 }
 
-function sendRejected(ws: WebSocket, roomId: string, reason: string): void {
-    const message: BidRejectedMessage = {
-        type: 'bid:rejected',
-        roomId,
-        reason,
-    }
-    sendToClient(ws, message)
+function sendRejected(ws: WebSocket, reason: string): void {
+    sendToClient(ws, { type: 'bid_rejected', reason })
 }
 
 function sendToClient(ws: WebSocket, message: object): void {
@@ -263,58 +264,263 @@ function initializeWebSocketEventBridge(): void {
     }
 
     bridgeInitialized = true
+    initializeCountdowns()
 
     auctionEventBus.subscribe(async (event) => {
         switch (event.type) {
-            case 'bid:placed':
-                sendToRoom(event.roomId, {
-                    type: 'auction:update',
-                    roomId: event.roomId,
-                    currentPriceCents: event.amountCents,
-                    bidCount: event.bidCount,
-                    endTime: event.endTime.toISOString(),
-                    leadingBidder: {
-                        userId: event.userId,
-                        displayName: event.displayName,
-                    },
-                })
-                break
-            case 'auction:closed':
-                sendToRoom(event.roomId, {
-                    type: 'auction:closed',
-                    roomId: event.roomId,
-                    winner: event.winnerDisplayName || event.winnerUserId
-                        ? { userId: event.winnerUserId, displayName: event.winnerDisplayName }
-                        : null,
-                    finalPriceCents: event.finalPriceCents,
-                })
-                break
-            case 'narration:audio_ready': {
-                const entry = await appDb
-                    .selectFrom('auction_transcript_entries')
-                    .selectAll()
-                    .where('id', '=', event.transcriptEntryId)
-                    .executeTakeFirst()
-
-                if (!entry) {
+            case 'auction:started': {
+                startCountdown(event.roomId, event.endTime)
+                const item = await getAuctionItem(event.roomId)
+                if (!item) {
                     return
                 }
 
                 sendToRoom(event.roomId, {
-                    type: 'auction:narration',
-                    roomId: event.roomId,
-                    entry: toTranscriptPayload(entry),
+                    type: 'auction_start',
+                    item,
+                    startingPrice: centsToAmount(event.startingPriceCents),
+                    duration: Math.max(Math.ceil((event.endTime.getTime() - Date.now()) / 1000), 0),
                 })
+                sendCountdownTick(event.roomId)
                 break
             }
-            case 'bid:rejected':
+            case 'bid:placed':
+                updateCountdown(event.roomId, event.endTime)
+                sendToRoom(event.roomId, {
+                    type: 'new_bid',
+                    userId: event.userId,
+                    username: event.displayName,
+                    amount: centsToAmount(event.amountCents),
+                    timeRemaining: secondsRemaining(event.endTime),
+                })
                 break
-            case 'auction:started':
             case 'auction:extended':
+                updateCountdown(event.roomId, event.newEndTime)
+                break
+            case 'auction:closed': {
+                stopCountdown(event.roomId)
+                const item = await getAuctionItem(event.roomId)
+                if (!item) {
+                    return
+                }
+
+                const message: AuctionEndMessage = {
+                    type: 'auction_end',
+                    winner: event.winnerUserId
+                        ? {
+                            userId: event.winnerUserId,
+                            username: event.winnerDisplayName ?? event.winnerUserId,
+                        }
+                        : null,
+                    winningBid: centsToAmount(event.finalPriceCents),
+                    item,
+                }
+
+                sendToRoom(event.roomId, message)
+                break
+            }
+            case 'narration:audio_ready':
+                await streamNarrationAudio(event.roomId, event.transcriptEntryId)
+                break
+            case 'bid:rejected':
             case 'auction:going_once':
             case 'auction:going_twice':
             case 'narration:ready':
                 break
         }
     })
+}
+
+function initializeCountdowns(): void {
+    if (countdownsInitialized) {
+        return
+    }
+
+    countdownsInitialized = true
+
+    void appDb
+        .selectFrom('rooms')
+        .select(['id', 'end_time'])
+        .where('status', '=', 'active')
+        .where('end_time', 'is not', null)
+        .execute()
+        .then((rooms) => {
+            for (const room of rooms) {
+                if (room.end_time) {
+                    startCountdown(room.id, room.end_time)
+                }
+            }
+        })
+        .catch((err) => {
+            console.error('[WS] Failed to restore active countdowns:', err)
+        })
+}
+
+function startCountdown(roomId: string, endTime: Date): void {
+    stopCountdown(roomId)
+
+    const timer = setInterval(() => {
+        sendCountdownTick(roomId)
+    }, 1000)
+
+    roomCountdowns.set(roomId, { endTime, timer, lastTick: null })
+}
+
+function updateCountdown(roomId: string, endTime: Date): void {
+    const countdown = roomCountdowns.get(roomId)
+    if (!countdown) {
+        startCountdown(roomId, endTime)
+        return
+    }
+
+    countdown.endTime = endTime
+    sendCountdownTick(roomId)
+}
+
+function stopCountdown(roomId: string): void {
+    const countdown = roomCountdowns.get(roomId)
+    if (!countdown) {
+        return
+    }
+
+    clearInterval(countdown.timer)
+    roomCountdowns.delete(roomId)
+}
+
+function sendCountdownTick(roomId: string): void {
+    const countdown = roomCountdowns.get(roomId)
+    if (!countdown) {
+        return
+    }
+
+    const timeRemaining = secondsRemaining(countdown.endTime)
+    if (countdown.lastTick === timeRemaining) {
+        if (timeRemaining === 0) {
+            stopCountdown(roomId)
+        }
+        return
+    }
+
+    countdown.lastTick = timeRemaining
+    sendToRoom(roomId, { type: 'countdown_tick', timeRemaining })
+
+    if (timeRemaining === 0) {
+        stopCountdown(roomId)
+    }
+}
+
+async function buildRoomStateMessage(roomId: string): Promise<RoomStateMessage> {
+    const [auctionState, item] = await Promise.all([
+        getAuctionState(roomId),
+        getAuctionItem(roomId),
+    ])
+
+    if (!auctionState) {
+        throw new Error('Room not found')
+    }
+
+    return {
+        type: 'room_state',
+        participants: listRoomParticipants(roomId),
+        currentBid: centsToAmount(auctionState.room.current_price_cents),
+        highestBidder: auctionState.leadingBidder
+            ? {
+                userId: auctionState.leadingBidder.userId,
+                username: auctionState.leadingBidder.displayName,
+            }
+            : null,
+        timeRemaining: auctionState.room.status === 'active' && auctionState.room.end_time
+            ? secondsRemaining(auctionState.room.end_time)
+            : 0,
+        item,
+        status: toFrontendStatus(auctionState.room.status),
+    }
+}
+
+export function toFrontendStatus(status: 'waiting' | 'active' | 'closed'): RoomStateMessage['status'] {
+    if (status === 'closed') {
+        return 'ended'
+    }
+
+    return status
+}
+
+function centsToAmount(amountCents: number): number {
+    return amountCents / 100
+}
+
+function secondsRemaining(endTime: Date): number {
+    return Math.max(Math.ceil((endTime.getTime() - Date.now()) / 1000), 0)
+}
+
+async function getAuctionItem(roomId: string): Promise<AuctionItem | null> {
+    const lot = await appDb
+        .selectFrom('card_lots')
+        .select([
+            'title',
+            'player_name',
+            'card_set',
+            'year',
+            'card_number',
+            'grader',
+            'grade',
+            'notes',
+        ])
+        .where('room_id', '=', roomId)
+        .orderBy('created_at', 'asc')
+        .executeTakeFirst()
+
+    if (lot) {
+        return {
+            name: lot.title,
+            description: describeLot(lot),
+        }
+    }
+
+    const room = await appDb
+        .selectFrom('rooms')
+        .select(['title', 'description'])
+        .where('id', '=', roomId)
+        .executeTakeFirst()
+
+    if (!room) {
+        return null
+    }
+
+    return {
+        name: room.title,
+        description: room.description,
+    }
+}
+
+export function describeLot(lot: {
+    player_name: string
+    card_set: string
+    year: number | null
+    card_number: string | null
+    grader: string | null
+    grade: string | null
+    notes: string | null
+}): string {
+    const parts = [
+        lot.year ? String(lot.year) : null,
+        lot.player_name,
+        lot.card_set,
+        lot.card_number ? `#${lot.card_number}` : null,
+        lot.grader && lot.grade ? `${lot.grader} ${lot.grade}` : null,
+        lot.notes,
+    ].filter((part): part is string => Boolean(part && part.trim()))
+
+    return parts.join(' • ')
+}
+
+async function streamNarrationAudio(roomId: string, transcriptEntryId: string): Promise<void> {
+    const audioPath = path.join(process.cwd(), 'generated', 'audio', roomId, `${transcriptEntryId}.mp3`)
+
+    try {
+        const buffer = await fs.readFile(audioPath)
+        sendBinaryToRoom(roomId, buffer)
+    } catch (err) {
+        console.error('[WS] Failed to stream narration audio:', err)
+    }
 }

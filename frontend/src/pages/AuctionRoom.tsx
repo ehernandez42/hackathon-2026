@@ -99,7 +99,13 @@ export function AuctionRoom() {
     bidHistory,
     lastRejectionReason,
     auctionEndResult,
+    hasReceivedRoomState,
+    lastErrorMessage,
   } = auctionState
+
+  const shouldShowLoadingCard = !hasReceivedRoomState
+  const shouldShowWaitingCard = hasReceivedRoomState && !item && status === 'waiting'
+  const shouldShowUnavailableCard = hasReceivedRoomState && !item && status !== 'waiting'
 
   return (
     <div className="auction-room">
@@ -188,14 +194,35 @@ export function AuctionRoom() {
         </div>
       )}
 
+      {lastErrorMessage && (
+        <div className="auction-room__room-alert" role="alert">
+          {lastErrorMessage}
+        </div>
+      )}
+
       {/* Main grid */}
       <div className="auction-room__grid">
         {/* Left: item card */}
         <div className="auction-room__col auction-room__col--item">
           {item ? (
             <ItemCard item={item} />
+          ) : shouldShowLoadingCard ? (
+            <div className="auction-room__loading-card" aria-live="polite">
+              <div className="auction-room__spinner" aria-hidden="true" />
+              <span>Joining room...</span>
+            </div>
+          ) : shouldShowWaitingCard ? (
+            <div className="auction-room__loading-card auction-room__loading-card--waiting" aria-live="polite">
+              <strong>Auction has not started yet</strong>
+              <span>This room is connected and waiting for the seller to start the next lot.</span>
+            </div>
+          ) : shouldShowUnavailableCard ? (
+            <div className="auction-room__loading-card auction-room__loading-card--waiting" aria-live="polite">
+              <strong>No active lot</strong>
+              <span>The room is connected, but there is no item available right now.</span>
+            </div>
           ) : (
-            <div className="auction-room__loading-card">
+            <div className="auction-room__loading-card" aria-live="polite">
               <div className="auction-room__spinner" aria-hidden="true" />
               <span>Loading item...</span>
             </div>

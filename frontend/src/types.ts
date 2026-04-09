@@ -130,7 +130,7 @@ export interface RoomStateMessage {
   currentBid: number
   highestBidder: { userId: string; username: string } | null
   timeRemaining: number
-  item: AuctionItem
+  item: AuctionItem | null
   status: RoomPhase
 }
 
@@ -229,4 +229,6 @@ export interface AuctionState {
   bidHistory: BidHistoryEntry[]
   lastRejectionReason: string | null
   auctionEndResult: AuctionEndMessage | null
+  hasReceivedRoomState: boolean
+  lastErrorMessage: string | null
 }

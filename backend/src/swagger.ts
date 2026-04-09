@@ -48,6 +48,7 @@ const ErrorSchema: OpenAPIV3.SchemaObject = {
     type: 'object',
     properties: {
         error: { type: 'string' },
+        code: { type: 'string' },
     },
     required: ['error'],
 }
@@ -1772,7 +1773,16 @@ export const swaggerDocument: OpenAPIV3.Document = {
                         content: {
                             'application/json': {
                                 schema: { $ref: '#/components/schemas/Error' },
-                                example: { error: 'You have already joined this room' },
+                                example: { error: 'You have already joined this room', code: 'ALREADY_JOINED' },
+                            },
+                        },
+                    },
+                    '423': {
+                        description: 'Room is closed',
+                        content: {
+                            'application/json': {
+                                schema: { $ref: '#/components/schemas/Error' },
+                                example: { error: 'Room is closed', code: 'ROOM_CLOSED' },
                             },
                         },
                     },

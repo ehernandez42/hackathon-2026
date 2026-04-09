@@ -134,7 +134,7 @@ export function SellerAuctionCreatePage() {
 
           <div className="seller-form__field">
             <label className="seller-form__label" htmlFor="auction-reserve-price">
-              Reserve price
+              Reserve price (Minimum you are willing to sell this item for)
             </label>
             <input
               id="auction-reserve-price"

@@ -19,6 +19,7 @@ import {
     activateRoom,
     joinRoom,
     leaveRoom,
+    getParticipant,
     getParticipants,
     placeBid,
     getBids,
@@ -34,6 +35,7 @@ import {
     RoomAccessDeniedError,
     InvalidRoomStateError,
     RoomLotsRequiredError,
+    RoomClosedError,
 } from './service'
 import type {
     AddCardLotInput,
@@ -48,6 +50,7 @@ import { centsToDecimalString } from '../services/currency'
 import { listTranscriptEntries, getTranscriptFullText } from '../services/transcriptService'
 import { hasAnyRole } from '../auth/roles'
 import { buildSellerOperationResponse, chooseNextStep } from './contracts'
+import { sendToRoom, unsubscribeParticipantFromRoom } from '../ws/rooms'
 
 type RoomRequest = Request<{ roomId: string }>
 
@@ -242,10 +245,23 @@ router.post(
                 req.userId,
                 (req.body as JoinRoomInput).screen_name,
             )
+            sendToRoom(req.params.roomId, {
+                type: 'participant_joined',
+                userId: participant.user_id,
+                username: participant.screen_name,
+            })
             res.status(201).json({ participant })
         } catch (err) {
+            if (err instanceof RoomNotFoundError) {
+                res.status(404).json({ error: 'Room not found' })
+                return
+            }
+            if (err instanceof RoomClosedError) {
+                res.status(423).json({ error: 'Room is closed', code: 'ROOM_CLOSED' })
+                return
+            }
             if (err instanceof AlreadyJoinedError) {
-                res.status(409).json({ error: 'You have already joined this room' })
+                res.status(409).json({ error: 'You have already joined this room', code: 'ALREADY_JOINED' })
                 return
             }
             throw err
@@ -257,7 +273,16 @@ router.delete(
     '/:roomId/participants/me',
     authenticate,
     async (req: RoomRequest, res: Response): Promise<void> => {
+        const participant = await getParticipant(req.params.roomId, req.userId)
         await leaveRoom(req.params.roomId, req.userId)
+        unsubscribeParticipantFromRoom(req.params.roomId, req.userId)
+        if (participant) {
+            sendToRoom(req.params.roomId, {
+                type: 'participant_left',
+                userId: participant.user_id,
+                username: participant.screen_name,
+            })
+        }
         res.json({ message: 'Left room successfully' })
     },
 )

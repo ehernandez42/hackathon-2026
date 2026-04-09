@@ -89,6 +89,13 @@ export class InvalidRoomStateError extends Error {
     }
 }
 
+export class RoomClosedError extends Error {
+    constructor() {
+        super('Room is closed')
+        this.name = 'RoomClosedError'
+    }
+}
+
 export class RoomLotsRequiredError extends Error {
     constructor() {
         super('Room must contain at least one lot before activation')
@@ -180,13 +187,42 @@ export async function joinRoom(
     userId: string,
     screenName: string,
 ): Promise<Participant> {
+    const room = await getRoom(roomId)
+    if (room.status === 'closed') {
+        throw new RoomClosedError()
+    }
+
+    const normalizedScreenName = screenName.trim()
+    const existingParticipant = await appDb
+        .selectFrom('participants')
+        .selectAll()
+        .where('room_id', '=', roomId)
+        .where('user_id', '=', userId)
+        .executeTakeFirst()
+
+    if (existingParticipant) {
+        if (existingParticipant.is_active) {
+            throw new AlreadyJoinedError()
+        }
+
+        return appDb
+            .updateTable('participants')
+            .set({
+                is_active: true,
+                screen_name: normalizedScreenName,
+            })
+            .where('id', '=', existingParticipant.id)
+            .returningAll()
+            .executeTakeFirstOrThrow()
+    }
+
     try {
         const participant = await appDb
             .insertInto('participants')
             .values({
                 room_id: roomId,
                 user_id: userId,
-                screen_name: screenName.trim(),
+                screen_name: normalizedScreenName,
                 paddle_number: sql<number>`(
                     SELECT COALESCE(MAX(p.paddle_number), 0) + 1
                     FROM hackathon.participants p
@@ -211,6 +247,7 @@ export async function leaveRoom(roomId: string, userId: string): Promise<void> {
         .set({ is_active: false })
         .where('room_id', '=', roomId)
         .where('user_id', '=', userId)
+        .where('is_active', '=', true)
         .execute()
 }
 
@@ -222,6 +259,16 @@ export async function getParticipants(roomId: string): Promise<Participant[]> {
         .where('is_active', '=', true)
         .orderBy('paddle_number', 'asc')
         .execute()
+}
+
+export async function getParticipant(roomId: string, userId: string): Promise<Participant | undefined> {
+    return appDb
+        .selectFrom('participants')
+        .selectAll()
+        .where('room_id', '=', roomId)
+        .where('user_id', '=', userId)
+        .where('is_active', '=', true)
+        .executeTakeFirst()
 }
 
 export async function addCardLot(

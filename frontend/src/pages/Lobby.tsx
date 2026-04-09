@@ -122,7 +122,10 @@ export function Lobby() {
               <path d="M8 22l3-7 5 5 3-4 5 6H8z" fill="white" opacity="0.9" />
             </svg>
           </div>
-          <span className="lobby__brand">Auction Room</span>
+          <div className="seller-shell__brand-copy">
+            <span className="lobby__brand">Auction Room</span>
+            <span className="seller-shell__role">Buyer view</span>
+          </div>
         </div>
         <div className="lobby__header-right">
           <WorkspaceToggle user={user} activeWorkspace="buyer" />

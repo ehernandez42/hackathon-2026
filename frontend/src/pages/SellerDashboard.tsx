@@ -20,7 +20,7 @@ export function SellerDashboard() {
       <section className="seller-dashboard-status" aria-labelledby="seller-status-heading">
         <div className="seller-flow__header">
           <h2 id="seller-status-heading" className="seller-flow__title">
-            Persisted workflow state
+            Most Current Auction
           </h2>
           <p className="seller-flow__subtitle">
             Local seller state mirrors the latest room, lots, and closeout logs returned by the API.
@@ -29,9 +29,9 @@ export function SellerDashboard() {
 
         <div className="seller-dashboard-status__grid">
           <article className="seller-dashboard-status__card">
-            <span className="seller-dashboard-status__label">Current room</span>
+            <span className="seller-dashboard-status__label">Room</span>
             <strong>{room?.title ?? 'No room selected'}</strong>
-            <span>{room?.status ?? 'Not started'}</span>
+            <span>Status: {room?.status ?? 'Not started'}</span>
           </article>
           <article className="seller-dashboard-status__card">
             <span className="seller-dashboard-status__label">Starting price</span>
@@ -41,7 +41,7 @@ export function SellerDashboard() {
           <article className="seller-dashboard-status__card">
             <span className="seller-dashboard-status__label">Persisted lots</span>
             <strong>{lots.length}</strong>
-            <span>{nextStep ?? 'No next step yet'}</span>
+            <span>Next Step: {nextStep ?? 'No next step yet'}</span>
           </article>
           <article className="seller-dashboard-status__card">
             <span className="seller-dashboard-status__label">Closeout logs</span>
