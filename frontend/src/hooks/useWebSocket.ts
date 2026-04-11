@@ -48,6 +48,36 @@ export function useWebSocket({
     onBinaryMessage?.(data)
   })
 
+  const handleSocketMessage = useEffectEvent(async (event: MessageEvent) => {
+    if (!isMountedRef.current) return
+
+    if (typeof event.data === 'string') {
+      try {
+        const parsed = JSON.parse(event.data) as ServerMessage
+        handleServerMessage(parsed)
+      } catch {
+        console.error('[WS] Failed to parse message:', event.data)
+      }
+      return
+    }
+
+    if (event.data instanceof ArrayBuffer) {
+      handleBinaryMessage(event.data)
+      return
+    }
+
+    if (event.data instanceof Blob) {
+      try {
+        const buffer = await event.data.arrayBuffer()
+        if (isMountedRef.current) {
+          handleBinaryMessage(buffer)
+        }
+      } catch {
+        console.error('[WS] Failed to read binary frame.')
+      }
+    }
+  })
+
   // Main effect: connect when token is available, disconnect on cleanup
   useEffect(() => {
     isMountedRef.current = true
@@ -80,23 +110,7 @@ export function useWebSocket({
         }, PING_INTERVAL_MS)
       })
 
-      ws.addEventListener('message', (event: MessageEvent) => {
-        if (!isMountedRef.current) return
-
-        if (event.data instanceof ArrayBuffer) {
-          handleBinaryMessage(event.data)
-          return
-        }
-
-        if (typeof event.data === 'string') {
-          try {
-            const parsed = JSON.parse(event.data) as ServerMessage
-            handleServerMessage(parsed)
-          } catch {
-            console.error('[WS] Failed to parse message:', event.data)
-          }
-        }
-      })
+      ws.addEventListener('message', handleSocketMessage)
 
       ws.addEventListener('close', () => {
         if (!isMountedRef.current) return

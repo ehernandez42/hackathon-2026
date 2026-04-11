@@ -57,6 +57,8 @@ function auctionReducer(state: AuctionState, action: Action): AuctionState {
         status: msg.status,
         participants,
         hasReceivedRoomState: true,
+        auctionEndResult: msg.status === 'ended' ? state.auctionEndResult : null,
+        lastRejectionReason: null,
         lastErrorMessage: null,
       }
     }
@@ -115,7 +117,10 @@ function auctionReducer(state: AuctionState, action: Action): AuctionState {
         item: msg.item,
         currentBid: msg.startingPrice,
         highestBidder: null,
+        timeRemaining: msg.duration,
         status: 'active',
+        bidHistory: [],
+        lastRejectionReason: null,
         auctionEndResult: null,
         hasReceivedRoomState: true,
         lastErrorMessage: null,
@@ -125,8 +130,12 @@ function auctionReducer(state: AuctionState, action: Action): AuctionState {
     case 'auction_end': {
       return {
         ...state,
+        item: msg.item,
+        currentBid: msg.winningBid,
+        highestBidder: msg.winner,
         status: 'ended',
         timeRemaining: 0,
+        lastRejectionReason: null,
         auctionEndResult: msg,
       }
     }

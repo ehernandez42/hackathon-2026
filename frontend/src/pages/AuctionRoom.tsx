@@ -54,21 +54,20 @@ export function AuctionRoom() {
     onBinaryMessage: handleBinaryMessage,
   })
 
-  // Join the room once connected
+  // Rejoin every time the socket becomes healthy so room_state is refreshed after reconnects.
   useEffect(() => {
     if (!roomId || connectionStatus !== 'connected') return
     send({ type: 'join_room', roomId })
   }, [roomId, connectionStatus, send])
 
-  // Leave the room on unmount
+  // Best-effort leave only if the socket is still open during unmount.
   useEffect(() => {
     return () => {
-      if (roomId) {
+      if (roomId && connectionStatus === 'connected') {
         send({ type: 'leave_room', roomId })
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roomId])
+  }, [roomId, connectionStatus, send])
 
   const handlePlaceBid = useCallback(
     (amount: number) => {
