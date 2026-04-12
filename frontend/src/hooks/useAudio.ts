@@ -16,8 +16,7 @@ interface UseAudioReturn {
 }
 
 export function useAudio(): UseAudioReturn {
-  const { isAudioUnlocked, unlockAudio } = useSharedAudio()
-  const audioRef = useRef<HTMLAudioElement | null>(null)
+  const { isAudioUnlocked, unlockAudio, getAudioElement } = useSharedAudio()
   const queueRef = useRef<QueuedAudioItem[]>([])
   const isProcessingRef = useRef(false)
   const recentlyQueuedKeysRef = useRef<string[]>([])
@@ -26,31 +25,19 @@ export function useAudio(): UseAudioReturn {
   const [isMuted, setIsMuted] = useState(false)
 
   useEffect(() => {
-    const audio = new Audio()
-    audio.preload = 'auto'
+    const audio = getAudioElement()
+    if (!audio) return
     audio.volume = volume
+  }, [getAudioElement, volume])
+
+  useEffect(() => {
+    const audio = getAudioElement()
+    if (!audio) return
     audio.muted = isMuted
-    audioRef.current = audio
-
-    return () => {
-      audio.pause()
-      audio.src = ''
-      audioRef.current = null
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!audioRef.current) return
-    audioRef.current.volume = volume
-  }, [volume])
-
-  useEffect(() => {
-    if (!audioRef.current) return
-    audioRef.current.muted = isMuted
-  }, [isMuted])
+  }, [getAudioElement, isMuted])
 
   const processQueue = useEffectEvent(async () => {
-    const audio = audioRef.current
+    const audio = getAudioElement()
     if (!audio || isProcessingRef.current || queueRef.current.length === 0 || !isAudioUnlocked) {
       return
     }
@@ -144,22 +131,24 @@ export function useAudio(): UseAudioReturn {
     (v: number) => {
       const clamped = Math.max(0, Math.min(1, v))
       setVolumeState(clamped)
-      if (audioRef.current) {
-        audioRef.current.volume = clamped
+      const audio = getAudioElement()
+      if (audio) {
+        audio.volume = clamped
       }
     },
-    [],
+    [getAudioElement],
   )
 
   const toggleMute = useCallback(() => {
     setIsMuted((prev) => {
       const next = !prev
-      if (audioRef.current) {
-        audioRef.current.muted = next
+      const audio = getAudioElement()
+      if (audio) {
+        audio.muted = next
       }
       return next
     })
-  }, [])
+  }, [getAudioElement])
 
   return { enqueueUrl, isPlaying, volume, setVolume, isMuted, toggleMute }
 }
