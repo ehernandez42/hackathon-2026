@@ -13,7 +13,7 @@ wss://<backend-host>/ws?token=<JWT>
 - The backend authenticates that token during the WebSocket upgrade.
 - If the token is invalid or expired, the upgrade is rejected with `401` or the socket is closed immediately.
 - Reconnect is handled on the client. After reconnect, send `join_room` again to receive a fresh `room_state`.
-- JSON messages and binary audio frames share the same WebSocket connection.
+- JSON messages carry both live room state and audio clip URLs over the same WebSocket connection.
 
 ## Client -> Server messages
 
@@ -100,7 +100,7 @@ type ServerMessage =
 - `currentBid`, `startingPrice`, and `winningBid` are also in dollars.
 - `timeRemaining` and `duration` are in whole seconds.
 - `bid_rejected` is sent only to the bidder.
-- Audio, when available, is delivered as binary WebSocket frames, not JSON.
+- Audio, when available, is announced as JSON with a `room_audio` message and an `audioUrl`.
 
 ## Minimal client example
 

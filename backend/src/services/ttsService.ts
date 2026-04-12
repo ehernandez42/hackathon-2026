@@ -1,13 +1,12 @@
-import { promises as fs } from 'node:fs'
-import path from 'node:path'
 import { auctionEventBus } from './auctionEventBus'
 import { synthesizeSpeech } from './elevenlabs'
-import { config } from '../config'
 import { markTranscriptAudioReady } from './biddingService'
+import { UploadAudioService } from './uploadAudioService'
 
 class TtsService {
     private initialized = false
     private readonly roomQueues = new Map<string, Promise<void>>()
+    private readonly uploadAudioService = new UploadAudioService()
 
     initialize(): void {
         if (this.initialized) {
@@ -38,6 +37,19 @@ class TtsService {
                     text: event.text,
                     audioUrl,
                 })
+
+                if (audioUrl) {
+                    auctionEventBus.emit({
+                        type: 'room:audio_ready',
+                        roomId: event.roomId,
+                        audioUrl,
+                        audioKind: 'narration',
+                        transcriptEntryId: event.transcriptEntryId,
+                        sequenceNumber: event.sequenceNumber,
+                        entryType: event.entryType,
+                        text: event.text,
+                    })
+                }
             })
         })
     }
@@ -56,13 +68,8 @@ class TtsService {
     }
 
     private async persistAudioClip(roomId: string, transcriptEntryId: string, buffer: Buffer): Promise<string> {
-        const outputDir = path.join(process.cwd(), 'generated', 'audio', roomId)
-        await fs.mkdir(outputDir, { recursive: true })
-
         const filename = `${transcriptEntryId}.mp3`
-        await fs.writeFile(path.join(outputDir, filename), buffer)
-
-        return `${config.auctionRuntime.transcriptAudioBaseUrl.replace(/\/$/, '')}/${roomId}/${filename}`
+        return await this.uploadAudioService.uploadAudioClip(roomId, filename, buffer);        
     }
 }
 

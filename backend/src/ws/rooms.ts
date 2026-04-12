@@ -117,16 +117,3 @@ export function sendToRoom(roomId: string, message: object): void {
         }
     }
 }
-
-export function sendBinaryToRoom(roomId: string, payload: Buffer): void {
-    const room = subscriptions.get(roomId)
-    if (!room) {
-        return
-    }
-
-    for (const [ws] of room.sockets) {
-        if (ws.readyState === ws.OPEN) {
-            ws.send(payload, { binary: true })
-        }
-    }
-}

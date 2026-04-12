@@ -91,6 +91,36 @@ export interface AuctionEndMessage {
     item: AuctionItem
 }
 
+export interface NarrationReadyMessage {
+    type: 'narration_ready'
+    roomId: string
+    transcriptEntryId: string
+    sequenceNumber: number
+    entryType: string
+    text: string
+}
+
+export interface NarrationAudioReadyMessage {
+    type: 'narration_audio_ready'
+    roomId: string
+    transcriptEntryId: string
+    sequenceNumber: number
+    entryType: string
+    text: string
+    audioUrl: string | null
+}
+
+export interface RoomAudioMessage {
+    type: 'room_audio'
+    roomId: string
+    audioUrl: string
+    audioKind: 'narration' | 'effect' | 'custom'
+    transcriptEntryId?: string
+    sequenceNumber?: number
+    entryType?: string
+    text?: string
+}
+
 export interface PongMessage {
     type: 'pong'
 }
@@ -109,6 +139,9 @@ export type ServerMessage =
     | CountdownTickMessage
     | AuctionStartMessage
     | AuctionEndMessage
+    | NarrationReadyMessage
+    | NarrationAudioReadyMessage
+    | RoomAudioMessage
     | PongMessage
     | ErrorMessage
 

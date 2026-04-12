@@ -1,5 +1,3 @@
-import { promises as fs } from 'node:fs'
-import path from 'node:path'
 import { WebSocketServer, type RawData, type WebSocket } from 'ws'
 import type { IncomingMessage, Server } from 'node:http'
 import { URL } from 'node:url'
@@ -7,15 +5,20 @@ import { verifyToken } from '../auth/jwt'
 import { appDb } from '../db/index'
 import { getAuctionState, placeBid } from '../services/biddingService'
 import { auctionEventBus } from '../services/auctionEventBus'
+import { listTranscriptEntries } from '../services/transcriptService'
 import { joinRoom, leaveRoom, AlreadyJoinedError, getParticipant } from '../auction-rooms/service'
+import type { AuctionTranscriptEntry } from '../db/types'
 import type {
     AuctionEndMessage,
     AuctionItem,
     ClientMessage,
     ConnectedParticipant,
+    NarrationAudioReadyMessage,
+    NarrationReadyMessage,
+    RoomAudioMessage,
     RoomStateMessage,
 } from '../types'
-import { sendBinaryToRoom, listRoomParticipants, sendToRoom, subscribeToRoom, unsubscribeFromRoom, unsubscribeSocket } from './rooms'
+import { listRoomParticipants, sendToRoom, subscribeToRoom, unsubscribeFromRoom, unsubscribeSocket } from './rooms'
 
 let bridgeInitialized = false
 let countdownsInitialized = false
@@ -138,6 +141,7 @@ async function handleJoinRoom(ws: WebSocket, participant: ConnectedParticipant, 
     const { joinedUser } = subscribeToRoom(roomId, ws, resolvedParticipant)
 
     sendToClient(ws, await buildRoomStateMessage(roomId))
+    await sendTranscriptCatchUp(ws, roomId)
 
     if (joinedUser) {
         sendToRoom(roomId, {
@@ -319,13 +323,18 @@ function initializeWebSocketEventBridge(): void {
                 sendToRoom(event.roomId, message)
                 break
             }
+            case 'narration:ready':
+                sendToRoom(event.roomId, toNarrationReadyMessage(event))
+                break
             case 'narration:audio_ready':
-                await streamNarrationAudio(event.roomId, event.transcriptEntryId)
+                sendToRoom(event.roomId, toNarrationAudioReadyMessage(event))
+                break
+            case 'room:audio_ready':
+                sendToRoom(event.roomId, toRoomAudioMessage(event))
                 break
             case 'bid:rejected':
             case 'auction:going_once':
             case 'auction:going_twice':
-            case 'narration:ready':
                 break
         }
     })
@@ -514,13 +523,109 @@ export function describeLot(lot: {
     return parts.join(' • ')
 }
 
-async function streamNarrationAudio(roomId: string, transcriptEntryId: string): Promise<void> {
-    const audioPath = path.join(process.cwd(), 'generated', 'audio', roomId, `${transcriptEntryId}.mp3`)
-
-    try {
-        const buffer = await fs.readFile(audioPath)
-        sendBinaryToRoom(roomId, buffer)
-    } catch (err) {
-        console.error('[WS] Failed to stream narration audio:', err)
+export function toNarrationReadyMessage(event: {
+    roomId: string
+    transcriptEntryId: string
+    sequenceNumber: number
+    entryType: string
+    text: string
+}): NarrationReadyMessage {
+    return {
+        type: 'narration_ready',
+        roomId: event.roomId,
+        transcriptEntryId: event.transcriptEntryId,
+        sequenceNumber: event.sequenceNumber,
+        entryType: event.entryType,
+        text: event.text,
     }
+}
+
+export function toNarrationAudioReadyMessage(event: {
+    roomId: string
+    transcriptEntryId: string
+    sequenceNumber: number
+    entryType: string
+    text: string
+    audioUrl: string | null
+}): NarrationAudioReadyMessage {
+    return {
+        type: 'narration_audio_ready',
+        roomId: event.roomId,
+        transcriptEntryId: event.transcriptEntryId,
+        sequenceNumber: event.sequenceNumber,
+        entryType: event.entryType,
+        text: event.text,
+        audioUrl: event.audioUrl,
+    }
+}
+
+export function toRoomAudioMessage(event: {
+    roomId: string
+    audioUrl: string
+    audioKind: 'narration' | 'effect' | 'custom'
+    transcriptEntryId?: string
+    sequenceNumber?: number
+    entryType?: string
+    text?: string
+}): RoomAudioMessage {
+    return {
+        type: 'room_audio',
+        roomId: event.roomId,
+        audioUrl: event.audioUrl,
+        audioKind: event.audioKind,
+        ...(event.transcriptEntryId ? { transcriptEntryId: event.transcriptEntryId } : {}),
+        ...(event.sequenceNumber !== undefined ? { sequenceNumber: event.sequenceNumber } : {}),
+        ...(event.entryType ? { entryType: event.entryType } : {}),
+        ...(event.text ? { text: event.text } : {}),
+    }
+}
+
+export async function sendTranscriptCatchUp(ws: WebSocket, roomId: string): Promise<void> {
+    const transcript = await listTranscriptEntries(roomId, 10)
+    const messages = buildTranscriptCatchUpMessages(roomId, transcript)
+
+    for (const message of messages) {
+        sendToClient(ws, message)
+    }
+}
+
+export function buildTranscriptCatchUpMessages(
+    roomId: string,
+    transcript: AuctionTranscriptEntry[],
+): Array<NarrationReadyMessage | NarrationAudioReadyMessage | RoomAudioMessage> {
+    const messages: Array<NarrationReadyMessage | NarrationAudioReadyMessage | RoomAudioMessage> = []
+
+    for (const entry of transcript) {
+        messages.push(toNarrationReadyMessage({
+            roomId,
+            transcriptEntryId: entry.id,
+            sequenceNumber: entry.sequence_number,
+            entryType: entry.entry_type,
+            text: entry.content,
+        }))
+
+        if (!entry.audio_url) {
+            continue
+        }
+
+        messages.push(toNarrationAudioReadyMessage({
+            roomId,
+            transcriptEntryId: entry.id,
+            sequenceNumber: entry.sequence_number,
+            entryType: entry.entry_type,
+            text: entry.content,
+            audioUrl: entry.audio_url,
+        }))
+        messages.push(toRoomAudioMessage({
+            roomId,
+            audioUrl: entry.audio_url,
+            audioKind: 'narration',
+            transcriptEntryId: entry.id,
+            sequenceNumber: entry.sequence_number,
+            entryType: entry.entry_type,
+            text: entry.content,
+        }))
+    }
+
+    return messages
 }

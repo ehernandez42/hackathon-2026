@@ -32,26 +32,31 @@ export function AuctionRoom() {
   const navigate = useNavigate()
   const { token, user } = useAuth()
   const { auctionState, handleMessage, clearRejection } = useAuction()
-  const { enqueueChunk, isPlaying: isAudioPlaying, isMuted, toggleMute, volume, setVolume } = useAudio()
+  const { enqueueUrl, isPlaying: isAudioPlaying, isMuted, toggleMute, volume, setVolume } = useAudio()
 
   const handleWsMessage = useCallback(
     (message: ServerMessage) => {
+      if (message.type === 'room_audio') {
+        const dedupeKey =
+          message.transcriptEntryId
+            ? `${message.audioKind}:${message.transcriptEntryId}`
+            : `${message.audioKind}:${message.audioUrl}`
+
+        enqueueUrl(message.audioUrl, dedupeKey)
+      }
+
+      if (message.type === 'narration_audio_ready' && message.audioUrl) {
+        enqueueUrl(message.audioUrl, `narration:${message.transcriptEntryId}`)
+      }
+
       handleMessage(message)
     },
-    [handleMessage],
+    [enqueueUrl, handleMessage],
   )
 
-  const handleBinaryMessage = useCallback(
-    (data: ArrayBuffer) => {
-      enqueueChunk(data)
-    },
-    [enqueueChunk],
-  )
-
-  const { send, connectionStatus } = useWebSocket({
+  const { send, sendIfOpen, connectionStatus } = useWebSocket({
     token,
     onMessage: handleWsMessage,
-    onBinaryMessage: handleBinaryMessage,
   })
 
   // Rejoin every time the socket becomes healthy so room_state is refreshed after reconnects.
@@ -63,11 +68,11 @@ export function AuctionRoom() {
   // Best-effort leave only if the socket is still open during unmount.
   useEffect(() => {
     return () => {
-      if (roomId && connectionStatus === 'connected') {
-        send({ type: 'leave_room', roomId })
+      if (roomId) {
+        sendIfOpen({ type: 'leave_room', roomId })
       }
     }
-  }, [roomId, connectionStatus, send])
+  }, [roomId, sendIfOpen])
 
   const handlePlaceBid = useCallback(
     (amount: number) => {

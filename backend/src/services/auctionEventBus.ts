@@ -8,6 +8,7 @@ export type AuctionEvent =
     | { type: 'auction:closed'; roomId: string; winnerUserId: string | null; winnerDisplayName: string | null; finalPriceCents: number }
     | { type: 'narration:ready'; roomId: string; transcriptEntryId: string; sequenceNumber: number; entryType: string; text: string }
     | { type: 'narration:audio_ready'; roomId: string; transcriptEntryId: string; sequenceNumber: number; entryType: string; text: string; audioUrl: string | null }
+    | { type: 'room:audio_ready'; roomId: string; audioUrl: string; audioKind: 'narration' | 'effect' | 'custom'; transcriptEntryId?: string; sequenceNumber?: number; entryType?: string; text?: string }
 
 type Listener<TEvent extends AuctionEvent = AuctionEvent> = (event: TEvent) => void | Promise<void>
 

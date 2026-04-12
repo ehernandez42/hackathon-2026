@@ -14,6 +14,7 @@ interface UseWebSocketOptions {
 
 interface UseWebSocketReturn {
   send: (message: ClientMessage) => void
+  sendIfOpen: (message: ClientMessage) => boolean
   connectionStatus: ConnectionStatus
 }
 
@@ -25,11 +26,17 @@ export function useWebSocket({
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('disconnected')
   const wsRef = useRef<WebSocket | null>(null)
   const reconnectAttemptRef = useRef(0)
+  const connectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const isMountedRef = useRef(true)
+  const intentionallyClosingRef = useRef(false)
 
   const clearTimers = useCallback(() => {
+    if (connectTimerRef.current) {
+      clearTimeout(connectTimerRef.current)
+      connectTimerRef.current = null
+    }
     if (reconnectTimerRef.current) {
       clearTimeout(reconnectTimerRef.current)
       reconnectTimerRef.current = null
@@ -81,6 +88,7 @@ export function useWebSocket({
   // Main effect: connect when token is available, disconnect on cleanup
   useEffect(() => {
     isMountedRef.current = true
+    intentionallyClosingRef.current = false
 
     const connect = () => {
       if (!token || !isMountedRef.current) return
@@ -97,7 +105,7 @@ export function useWebSocket({
       ws.binaryType = 'arraybuffer'
       wsRef.current = ws
 
-      ws.addEventListener('open', () => {
+      const handleOpen = () => {
         if (!isMountedRef.current) return
         reconnectAttemptRef.current = 0
         setConnectionStatus('connected')
@@ -108,12 +116,10 @@ export function useWebSocket({
             ws.send(JSON.stringify({ type: 'ping' }))
           }
         }, PING_INTERVAL_MS)
-      })
+      }
 
-      ws.addEventListener('message', handleSocketMessage)
-
-      ws.addEventListener('close', () => {
-        if (!isMountedRef.current) return
+      const handleClose = () => {
+        if (!isMountedRef.current || intentionallyClosingRef.current) return
         clearTimers()
         setConnectionStatus('reconnecting')
 
@@ -128,24 +134,31 @@ export function useWebSocket({
             connect()
           }
         }, backoff)
-      })
+      }
 
-      ws.addEventListener('error', () => {
+      const handleError = () => {
         // 'close' fires immediately after 'error', so we let that handle reconnect
-      })
+      }
+
+      ws.addEventListener('open', handleOpen)
+      ws.addEventListener('message', handleSocketMessage)
+      ws.addEventListener('close', handleClose)
+      ws.addEventListener('error', handleError)
     }
 
     if (token) {
       reconnectAttemptRef.current = 0
-      connect()
+      connectTimerRef.current = setTimeout(() => {
+        connectTimerRef.current = null
+        connect()
+      }, 0)
     }
 
     return () => {
       isMountedRef.current = false
+      intentionallyClosingRef.current = true
       clearTimers()
       if (wsRef.current) {
-        // Prevent the close handler from scheduling another reconnect
-        wsRef.current.onclose = null
         wsRef.current.close()
         wsRef.current = null
       }
@@ -161,8 +174,19 @@ export function useWebSocket({
     }
   }, [])
 
+  const sendIfOpen = useCallback((message: ClientMessage) => {
+    const ws = wsRef.current
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify(message))
+      return true
+    }
+
+    return false
+  }, [])
+
   return {
     send,
+    sendIfOpen,
     connectionStatus: token ? connectionStatus : 'disconnected',
   }
 }

@@ -127,17 +127,42 @@ class NarratorService {
         })
     }
 
-    private async loadRoomInput(roomId: string, currentPriceCents: number): Promise<Pick<GenerateNarrationInput, 'roomTitle' | 'roomDescription' | 'currentPriceCents'>> {
-        const room = await appDb
-            .selectFrom('rooms')
-            .select(['title', 'description'])
-            .where('id', '=', roomId)
-            .executeTakeFirstOrThrow()
+    private async loadRoomInput(
+        roomId: string,
+        currentPriceCents: number,
+    ): Promise<Pick<GenerateNarrationInput, 'roomTitle' | 'roomDescription' | 'currentPriceCents' | 'recentTranscriptLines' | 'recentBidSummaries'>> {
+        const [room, recentTranscript, recentBids] = await Promise.all([
+            appDb
+                .selectFrom('rooms')
+                .select(['title', 'description'])
+                .where('id', '=', roomId)
+                .executeTakeFirstOrThrow(),
+            appDb
+                .selectFrom('auction_transcript_entries')
+                .select(['content'])
+                .where('room_id', '=', roomId)
+                .orderBy('sequence_number', 'desc')
+                .limit(config.auctionRuntime.narratorMaxRecentTranscript)
+                .execute(),
+            appDb
+                .selectFrom('bids')
+                .innerJoin('participants', 'participants.id', 'bids.participant_id')
+                .select(['participants.screen_name as display_name', 'bids.amount_cents', 'bids.created_at'])
+                .where('bids.room_id', '=', roomId)
+                .where('bids.status', '=', 'valid')
+                .orderBy('bids.created_at', 'desc')
+                .limit(config.auctionRuntime.narratorMaxContextBids)
+                .execute(),
+        ])
 
         return {
             roomTitle: room.title,
             roomDescription: room.description,
             currentPriceCents,
+            recentTranscriptLines: recentTranscript.map((entry) => entry.content).reverse(),
+            recentBidSummaries: recentBids
+                .reverse()
+                .map((bid) => `${bid.display_name} bid ${bid.amount_cents / 100} at ${bid.created_at.toISOString()}`),
         }
     }
 }

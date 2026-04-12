@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/useAuth'
+import { useSharedAudio } from '../context/useSharedAudio'
 import type { Room } from '../types'
 import { WorkspaceToggle } from '../components/WorkspaceToggle'
 import { apiFetch } from '../lib/api-client'
@@ -40,6 +41,7 @@ function formatDate(dateStr: string): string {
 
 export function Lobby() {
   const { token, user, logout } = useAuth()
+  const { isAudioUnlocked, unlockAudio } = useSharedAudio()
   const navigate = useNavigate()
   const [rooms, setRooms] = useState<Room[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -105,6 +107,13 @@ export function Lobby() {
     if (!screenName.trim()) return
     await handleJoinRoom(roomId, screenName.trim())
     setPendingJoinRoomId(null)
+  }
+
+  const handleEnableAudio = async () => {
+    const unlocked = await unlockAudio()
+    setErrorMessage(
+      unlocked ? null : 'Audio is still blocked by the browser. Try clicking Enable Audio again.',
+    )
   }
 
   const isSeller = isSellerCapable(user)
@@ -188,6 +197,24 @@ export function Lobby() {
             <div className="lobby__screen-name-card">
               <h2 className="lobby__screen-name-title">Choose your screen name</h2>
               <p className="lobby__screen-name-subtitle">This is how other participants will see you.</p>
+              <div className="lobby__screen-name-audio">
+                <div className="lobby__screen-name-audio-copy">
+                  <strong>{isAudioUnlocked ? 'Audio enabled' : 'Enable auction audio'}</strong>
+                  <span>
+                    {isAudioUnlocked
+                      ? 'Room narration and effects can now start without another click.'
+                      : 'Turn this on now if you want auction clips to play as soon as you enter the room.'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className={`lobby__screen-name-audio-btn ${isAudioUnlocked ? 'lobby__screen-name-audio-btn--enabled' : ''}`}
+                  onClick={() => { void handleEnableAudio() }}
+                  disabled={isAudioUnlocked}
+                >
+                  {isAudioUnlocked ? 'Audio Enabled' : 'Enable Audio'}
+                </button>
+              </div>
               <input
                 type="text"
                 className="lobby__screen-name-input"

@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
+import { AudioProvider } from './context/AudioProvider'
 import { SellerWorkflowProvider } from './context/SellerWorkflowProvider'
 import { useAuth } from './context/useAuth'
 import { Login } from './pages/Login'
@@ -80,9 +81,11 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <SellerWorkflowProvider>
-          <AppRoutes />
-        </SellerWorkflowProvider>
+        <AudioProvider>
+          <SellerWorkflowProvider>
+            <AppRoutes />
+          </SellerWorkflowProvider>
+        </AudioProvider>
       </AuthProvider>
     </BrowserRouter>
   )

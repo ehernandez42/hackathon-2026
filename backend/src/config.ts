@@ -12,6 +12,11 @@ function normalizePathPrefix(value: string | undefined): string {
     return `/${trimmed.replace(/^\/+|\/+$/g, '')}`
 }
 
+function normalizeOptionalEnv(value: string | undefined): string | null {
+    const trimmed = value?.trim() ?? ''
+    return trimmed ? trimmed : null
+}
+
 function requireEnv(name: string): string {
     const value = process.env[name]
     if (!value) {
@@ -71,6 +76,10 @@ export const config = {
         narratorMaxContextBids: Number(process.env.NARRATOR_MAX_CONTEXT_BIDS ?? 8),
         narratorMaxRecentTranscript: Number(process.env.NARRATOR_MAX_RECENT_TRANSCRIPT ?? 8),
         bidRateLimitPerSecond: Number(process.env.BID_RATE_LIMIT_PER_SECOND ?? 1),
+        narratorProvider: normalizeOptionalEnv(process.env.NARRATOR_PROVIDER),
+        narratorApiKey: normalizeOptionalEnv(process.env.NARRATOR_API_KEY ?? process.env.OPENAI_API_KEY),
+        narratorModel: process.env.NARRATOR_MODEL ?? 'gpt-5-mini',
+        narratorTimeoutMs: Number(process.env.NARRATOR_TIMEOUT_MS ?? 8000),
         ttsVoiceId: process.env.TTS_VOICE_ID ?? process.env.ELEVENLABS_VOICE_ID ?? '21m00Tcm4TlvDq8ikWAM',
         ttsModel: process.env.TTS_MODEL ?? 'eleven_turbo_v2',
         transcriptAudioBaseUrl: process.env.TRANSCRIPT_AUDIO_BASE_URL ?? `http://localhost:${port}${apiBasePath}/static/audio`,

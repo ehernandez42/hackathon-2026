@@ -47,7 +47,10 @@ app.use((req: Request, res: Response, next: NextFunction): void => {
 // Body parsing
 app.use(express.json())
 app.use(cookieParser())
-app.use(withApiBasePath('/static/audio'), express.static(path.join(process.cwd(), 'generated', 'audio')))
+app.use(withApiBasePath('/static/audio'), (_req: Request, res: Response, next: NextFunction): void => {
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin')
+    next()
+}, express.static(path.join(process.cwd(), 'generated', 'audio')))
 
 // Health check
 app.get(withApiBasePath('/health'), (_req: Request, res: Response): void => {
