@@ -1,6 +1,7 @@
 import { WebSocketServer, type RawData, type WebSocket } from 'ws'
 import type { IncomingMessage, Server } from 'node:http'
 import { URL } from 'node:url'
+import { config } from '../config'
 import { verifyToken } from '../auth/jwt'
 import { appDb } from '../db/index'
 import { getAuctionState, placeBid } from '../services/biddingService'
@@ -24,6 +25,7 @@ let bridgeInitialized = false
 let countdownsInitialized = false
 
 const roomCountdowns = new Map<string, { endTime: Date; timer: ReturnType<typeof setInterval>; lastTick: number | null }>()
+const webSocketPath = `${config.apiBasePath}/ws` || '/ws'
 
 export function attachWebSocketServer(httpServer: Server): WebSocketServer {
     initializeWebSocketEventBridge()
@@ -33,7 +35,7 @@ export function attachWebSocketServer(httpServer: Server): WebSocketServer {
     httpServer.on('upgrade', (req: IncomingMessage, socket, head) => {
         const parsed = new URL(req.url ?? '', 'http://localhost')
 
-        if (parsed.pathname !== '/ws') {
+        if (parsed.pathname !== webSocketPath) {
             socket.destroy()
             return
         }

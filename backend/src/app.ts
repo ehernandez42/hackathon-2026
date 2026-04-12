@@ -16,6 +16,8 @@ function withApiBasePath(route: string): string {
     return `${apiBasePath}${route}` || route
 }
 
+app.set('trust proxy', config.trustProxy)
+
 // Security headers — relax CSP for the /api-docs route so Swagger UI can load
 // its inline scripts; all other routes use the default strict policy.
 app.use(withApiBasePath('/api-docs'), helmet({ contentSecurityPolicy: false }))

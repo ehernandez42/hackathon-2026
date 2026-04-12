@@ -17,6 +17,31 @@ function normalizeOptionalEnv(value: string | undefined): string | null {
     return trimmed ? trimmed : null
 }
 
+function parseTrustProxy(value: string | undefined, nodeEnv: string): boolean | number | string {
+    const trimmed = value?.trim()
+
+    if (!trimmed) {
+        return nodeEnv === 'production' ? 1 : false
+    }
+
+    const lower = trimmed.toLowerCase()
+
+    if (lower === 'true') {
+        return true
+    }
+
+    if (lower === 'false') {
+        return false
+    }
+
+    const asNumber = Number(trimmed)
+    if (Number.isInteger(asNumber) && asNumber >= 0) {
+        return asNumber
+    }
+
+    return trimmed
+}
+
 function requireEnv(name: string): string {
     const value = process.env[name]
     if (!value) {
@@ -27,10 +52,12 @@ function requireEnv(name: string): string {
 
 const port = Number(process.env.PORT ?? 3000)
 const apiBasePath = normalizePathPrefix(process.env.API_BASE_PATH)
+const nodeEnv = process.env.NODE_ENV ?? 'development'
 
 export const config = {
     port,
     apiBasePath,
+    trustProxy: parseTrustProxy(process.env.TRUST_PROXY, nodeEnv),
 
     db: {
         host: requireEnv('DB_HOST'),
@@ -91,7 +118,7 @@ export const config = {
         .split(',')
         .map((o) => o.trim()),
 
-    nodeEnv: process.env.NODE_ENV ?? 'development',
+    nodeEnv,
 } as const
 
 export const isProduction = config.nodeEnv === 'production'

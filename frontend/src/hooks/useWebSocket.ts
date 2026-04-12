@@ -4,6 +4,7 @@ import type { ClientMessage, ServerMessage, ConnectionStatus } from '../types'
 const PING_INTERVAL_MS = 30_000
 const MAX_BACKOFF_MS = 30_000
 const BASE_BACKOFF_MS = 1_000
+const WS_PATH_PREFIX = '/api'
 
 interface UseWebSocketOptions {
   /** JWT access token — WS won't connect if null */
@@ -95,7 +96,7 @@ export function useWebSocket({
 
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
       const host = window.location.host
-      const url = `${protocol}//${host}/ws?token=${encodeURIComponent(token)}`
+      const url = `${protocol}//${host}${WS_PATH_PREFIX}/ws?token=${encodeURIComponent(token)}`
 
       setConnectionStatus(
         reconnectAttemptRef.current === 0 ? 'connecting' : 'reconnecting',
