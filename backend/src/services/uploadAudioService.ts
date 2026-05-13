@@ -6,11 +6,11 @@ export class UploadAudioService {
         return new UTApi()
     }
 
-    async uploadAudioClip(roomId: string, filename: string, buffer: Buffer): Promise<string> {
+    async uploadAudioClip(roomId: string, filename: string, buffer: Buffer, contentType: string): Promise<string> {
         const api = this.getApi()
         const bytes = new Uint8Array(buffer)
         const fileFromBytes = new UTFile([bytes], filename, {
-            type: 'audio/mpeg',
+            type: contentType,
             customId: `${roomId}/${filename}`
         })
 

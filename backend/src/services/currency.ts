@@ -19,3 +19,13 @@ export function formatCents(amountCents: number): string {
         maximumFractionDigits: 2,
     })}`
 }
+
+export function formatAuctionAmount(amountCents: number): string {
+    const amount = amountCents / 100
+    const hasFraction = amountCents % 100 !== 0
+
+    return amount.toLocaleString('en-US', {
+        minimumFractionDigits: hasFraction ? 2 : 0,
+        maximumFractionDigits: hasFraction ? 2 : 0,
+    })
+}

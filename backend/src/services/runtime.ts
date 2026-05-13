@@ -1,6 +1,5 @@
 import { auctionLifecycleManager } from './auctionLifecycleManager'
-import { narratorService } from './narratorService'
-import { ttsService } from './ttsService'
+import { narrationService } from './narrationService'
 
 let initialized = false
 
@@ -11,6 +10,5 @@ export function initializeAuctionRuntime(): void {
 
     initialized = true
     auctionLifecycleManager.initialize()
-    narratorService.initialize()
-    ttsService.initialize()
+    narrationService.initialize()
 }

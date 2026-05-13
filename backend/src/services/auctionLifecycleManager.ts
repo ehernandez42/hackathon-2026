@@ -90,7 +90,7 @@ class AuctionLifecycleManager {
     private async emitWarning(roomId: string, type: 'auction:going_once' | 'auction:going_twice'): Promise<void> {
         const room = await appDb
             .selectFrom('rooms')
-            .select(['current_price_cents'])
+            .select(['current_price_cents', 'state_version'])
             .where('id', '=', roomId)
             .where('status', '=', 'active')
             .executeTakeFirst()
@@ -114,6 +114,7 @@ class AuctionLifecycleManager {
             roomId,
             currentPriceCents: room.current_price_cents,
             leadingBidder: leadingBidder?.screen_name ?? null,
+            stateVersion: room.state_version,
         })
     }
 

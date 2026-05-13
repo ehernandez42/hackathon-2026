@@ -4,11 +4,16 @@ import { useSharedAudio } from '../context/useSharedAudio'
 interface QueuedAudioItem {
   key: string
   url: string
+  priority: number
+  stateVersion: number
 }
 
 interface UseAudioReturn {
-  enqueueUrl: (url: string, dedupeKey?: string) => void
+  enqueueUrl: (input: { url: string; dedupeKey?: string; priority?: number; stateVersion?: number }) => void
+  interruptAndPlay: (input: { url: string; dedupeKey?: string; priority?: number; stateVersion?: number }) => void
+  cancelUpToStateVersion: (stateVersion: number) => void
   isPlaying: boolean
+  currentPriority: number
   volume: number
   setVolume: (v: number) => void
   isMuted: boolean
@@ -20,7 +25,9 @@ export function useAudio(): UseAudioReturn {
   const queueRef = useRef<QueuedAudioItem[]>([])
   const isProcessingRef = useRef(false)
   const recentlyQueuedKeysRef = useRef<string[]>([])
+  const currentItemRef = useRef<QueuedAudioItem | null>(null)
   const [isPlaying, setIsPlaying] = useState(false)
+  const [currentPriority, setCurrentPriority] = useState(0)
   const [volume, setVolumeState] = useState(1)
   const [isMuted, setIsMuted] = useState(false)
 
@@ -50,6 +57,8 @@ export function useAudio(): UseAudioReturn {
       if (!next) break
 
       try {
+        currentItemRef.current = next
+        setCurrentPriority(next.priority)
         audio.src = next.url
         audio.currentTime = 0
         await audio.play()
@@ -71,6 +80,8 @@ export function useAudio(): UseAudioReturn {
           audio.addEventListener('error', handleError, { once: true })
         })
         queueRef.current.shift()
+        currentItemRef.current = null
+        setCurrentPriority(0)
       } catch (error) {
         if (error instanceof DOMException && error.name === 'NotAllowedError') {
           break
@@ -78,6 +89,8 @@ export function useAudio(): UseAudioReturn {
 
         console.warn('[Audio] Failed to start audio clip:', next.url)
         queueRef.current.shift()
+        currentItemRef.current = null
+        setCurrentPriority(0)
       }
     }
 
@@ -112,8 +125,8 @@ export function useAudio(): UseAudioReturn {
     }
   }, [isAudioUnlocked, processQueue])
 
-  const enqueueUrl = useCallback((url: string, dedupeKey?: string) => {
-    const key = dedupeKey ?? url
+  const enqueueUrl = useCallback((input: { url: string; dedupeKey?: string; priority?: number; stateVersion?: number }) => {
+    const key = input.dedupeKey ?? input.url
     if (recentlyQueuedKeysRef.current.includes(key)) {
       return
     }
@@ -123,9 +136,69 @@ export function useAudio(): UseAudioReturn {
       recentlyQueuedKeysRef.current.shift()
     }
 
-    queueRef.current.push({ key, url })
+    queueRef.current.push({
+      key,
+      url: input.url,
+      priority: input.priority ?? 0,
+      stateVersion: input.stateVersion ?? 0,
+    })
     void processQueue()
   }, [processQueue])
+
+  const interruptAndPlay = useCallback((input: { url: string; dedupeKey?: string; priority?: number; stateVersion?: number }) => {
+    const audio = getAudioElement()
+    const key = input.dedupeKey ?? input.url
+
+    if (recentlyQueuedKeysRef.current.includes(key)) {
+      return
+    }
+
+    recentlyQueuedKeysRef.current.push(key)
+    if (recentlyQueuedKeysRef.current.length > 100) {
+      recentlyQueuedKeysRef.current.shift()
+    }
+
+    queueRef.current = [{
+      key,
+      url: input.url,
+      priority: input.priority ?? 0,
+      stateVersion: input.stateVersion ?? 0,
+    }]
+    currentItemRef.current = null
+    setCurrentPriority(input.priority ?? 0)
+
+    if (audio) {
+      audio.pause()
+      audio.currentTime = 0
+      audio.removeAttribute('src')
+      audio.load()
+    }
+
+    isProcessingRef.current = false
+    setIsPlaying(false)
+    void processQueue()
+  }, [getAudioElement, processQueue])
+
+  const cancelUpToStateVersion = useCallback((stateVersion: number) => {
+    const audio = getAudioElement()
+    queueRef.current = queueRef.current.filter((item) => item.stateVersion > stateVersion)
+
+    if (!currentItemRef.current || currentItemRef.current.stateVersion > stateVersion) {
+      return
+    }
+
+    currentItemRef.current = null
+    setCurrentPriority(0)
+    if (audio) {
+      audio.pause()
+      audio.currentTime = 0
+      audio.removeAttribute('src')
+      audio.load()
+    }
+    isProcessingRef.current = false
+    setIsPlaying(false)
+    void processQueue()
+  }, [getAudioElement, processQueue])
 
   const setVolume = useCallback(
     (v: number) => {
@@ -150,5 +223,5 @@ export function useAudio(): UseAudioReturn {
     })
   }, [getAudioElement])
 
-  return { enqueueUrl, isPlaying, volume, setVolume, isMuted, toggleMute }
+  return { enqueueUrl, interruptAndPlay, cancelUpToStateVersion, isPlaying, currentPriority, volume, setVolume, isMuted, toggleMute }
 }

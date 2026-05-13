@@ -1,6 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildTranscriptCatchUpMessages, describeLot, toFrontendStatus, toNarrationAudioReadyMessage, toNarrationReadyMessage, toRoomAudioMessage } from './handler'
+import {
+    buildTranscriptCatchUpMessages,
+    describeLot,
+    toFrontendStatus,
+    toNarrationAudioMessage,
+    toNarrationAudioReadyMessage,
+    toNarrationCancelMessage,
+    toNarrationReadyMessage,
+    toRoomAudioMessage,
+} from './handler'
 import type { AuctionTranscriptEntry } from '../db/types'
 
 test('toFrontendStatus maps closed rooms to ended for the frontend reducer', () => {
@@ -28,18 +37,30 @@ test('toNarrationReadyMessage shapes live narration payloads for clients', () =>
     assert.deepEqual(
         toNarrationReadyMessage({
             roomId: 'room-1',
+            messageId: 'entry-1',
             transcriptEntryId: 'entry-1',
             sequenceNumber: 4,
             entryType: 'going_once',
             text: 'Going once at $120.',
+            stateVersion: 18,
+            priority: 70,
+            reason: 'countdown_warning',
+            voice: 'af_heart',
+            speed: 1,
         }),
         {
             type: 'narration_ready',
             roomId: 'room-1',
+            messageId: 'entry-1',
             transcriptEntryId: 'entry-1',
             sequenceNumber: 4,
             entryType: 'going_once',
             text: 'Going once at $120.',
+            stateVersion: 18,
+            priority: 70,
+            reason: 'countdown_warning',
+            voice: 'af_heart',
+            speed: 1,
         },
     )
 })
@@ -48,19 +69,71 @@ test('toNarrationAudioReadyMessage shapes audio-ready narration payloads for cli
     assert.deepEqual(
         toNarrationAudioReadyMessage({
             roomId: 'room-1',
+            messageId: 'entry-1',
             transcriptEntryId: 'entry-1',
             sequenceNumber: 4,
             entryType: 'going_once',
             text: 'Going once at $120.',
             audioUrl: 'http://localhost/audio/entry-1.mp3',
+            stateVersion: 18,
+            priority: 70,
+            reason: 'countdown_warning',
         }),
         {
             type: 'narration_audio_ready',
             roomId: 'room-1',
+            messageId: 'entry-1',
             transcriptEntryId: 'entry-1',
             sequenceNumber: 4,
             entryType: 'going_once',
             text: 'Going once at $120.',
+            audioUrl: 'http://localhost/audio/entry-1.mp3',
+            stateVersion: 18,
+            priority: 70,
+            reason: 'countdown_warning',
+        },
+    )
+})
+
+test('toNarrationCancelMessage shapes cancellation payloads for clients', () => {
+    assert.deepEqual(
+        toNarrationCancelMessage({
+            roomId: 'room-1',
+            upToStateVersion: 17,
+            messageId: 'entry-2',
+            priority: 90,
+        }),
+        {
+            type: 'narration_cancel',
+            auctionId: 'room-1',
+            roomId: 'room-1',
+            upToStateVersion: 17,
+            messageId: 'entry-2',
+            priority: 90,
+        },
+    )
+})
+
+test('toNarrationAudioMessage shapes authoritative narration audio payloads for clients', () => {
+    assert.deepEqual(
+        toNarrationAudioMessage({
+            roomId: 'room-1',
+            messageId: 'entry-1',
+            text: 'Going once at $120.',
+            stateVersion: 18,
+            priority: 70,
+            reason: 'countdown_warning',
+            audioUrl: 'http://localhost/audio/entry-1.mp3',
+        }),
+        {
+            type: 'narration_audio',
+            auctionId: 'room-1',
+            roomId: 'room-1',
+            messageId: 'entry-1',
+            stateVersion: 18,
+            text: 'Going once at $120.',
+            priority: 70,
+            reason: 'countdown_warning',
             audioUrl: 'http://localhost/audio/entry-1.mp3',
         },
     )
@@ -72,20 +145,28 @@ test('toRoomAudioMessage shapes generic room audio payloads for clients', () => 
             roomId: 'room-1',
             audioUrl: 'http://localhost/audio/entry-1.mp3',
             audioKind: 'narration',
+            messageId: 'entry-1',
             transcriptEntryId: 'entry-1',
             sequenceNumber: 4,
             entryType: 'going_once',
             text: 'Going once at $120.',
+            stateVersion: 18,
+            priority: 70,
+            reason: 'countdown_warning',
         }),
         {
             type: 'room_audio',
             roomId: 'room-1',
             audioUrl: 'http://localhost/audio/entry-1.mp3',
             audioKind: 'narration',
+            messageId: 'entry-1',
             transcriptEntryId: 'entry-1',
             sequenceNumber: 4,
             entryType: 'going_once',
             text: 'Going once at $120.',
+            stateVersion: 18,
+            priority: 70,
+            reason: 'countdown_warning',
         },
     )
 })
@@ -99,7 +180,7 @@ test('buildTranscriptCatchUpMessages replays text first and audio when available
             content: 'Alice leads at $100.',
             audio_url: null,
             sequence_number: 1,
-            metadata: {},
+            metadata: { stateVersion: 12, priority: 90, reason: 'bid_accepted', voice: 'af_heart', speed: 1 },
             created_at: new Date('2026-04-10T12:00:00Z'),
         },
         {
@@ -109,7 +190,7 @@ test('buildTranscriptCatchUpMessages replays text first and audio when available
             content: 'Going once at $110.',
             audio_url: 'http://localhost/audio/entry-2.mp3',
             sequence_number: 2,
-            metadata: {},
+            metadata: { stateVersion: 13, priority: 70, reason: 'countdown_warning', voice: 'af_heart', speed: 1 },
             created_at: new Date('2026-04-10T12:00:01Z'),
         },
     ] satisfies AuctionTranscriptEntry[]
@@ -118,26 +199,53 @@ test('buildTranscriptCatchUpMessages replays text first and audio when available
         {
             type: 'narration_ready',
             roomId: 'room-1',
+            messageId: 'entry-1',
             transcriptEntryId: 'entry-1',
             sequenceNumber: 1,
             entryType: 'bid_burst',
             text: 'Alice leads at $100.',
+            stateVersion: 12,
+            priority: 90,
+            reason: 'bid_accepted',
+            voice: 'af_heart',
+            speed: 1,
         },
         {
             type: 'narration_ready',
             roomId: 'room-1',
+            messageId: 'entry-2',
             transcriptEntryId: 'entry-2',
             sequenceNumber: 2,
             entryType: 'going_once',
             text: 'Going once at $110.',
+            stateVersion: 13,
+            priority: 70,
+            reason: 'countdown_warning',
+            voice: 'af_heart',
+            speed: 1,
         },
         {
             type: 'narration_audio_ready',
             roomId: 'room-1',
+            messageId: 'entry-2',
             transcriptEntryId: 'entry-2',
             sequenceNumber: 2,
             entryType: 'going_once',
             text: 'Going once at $110.',
+            audioUrl: 'http://localhost/audio/entry-2.mp3',
+            stateVersion: 13,
+            priority: 70,
+            reason: 'countdown_warning',
+        },
+        {
+            type: 'narration_audio',
+            auctionId: 'room-1',
+            roomId: 'room-1',
+            messageId: 'entry-2',
+            stateVersion: 13,
+            text: 'Going once at $110.',
+            priority: 70,
+            reason: 'countdown_warning',
             audioUrl: 'http://localhost/audio/entry-2.mp3',
         },
         {
@@ -145,10 +253,14 @@ test('buildTranscriptCatchUpMessages replays text first and audio when available
             roomId: 'room-1',
             audioUrl: 'http://localhost/audio/entry-2.mp3',
             audioKind: 'narration',
+            messageId: 'entry-2',
             transcriptEntryId: 'entry-2',
             sequenceNumber: 2,
             entryType: 'going_once',
             text: 'Going once at $110.',
+            stateVersion: 13,
+            priority: 70,
+            reason: 'countdown_warning',
         },
     ])
 })

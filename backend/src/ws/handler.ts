@@ -12,9 +12,12 @@ import type { AuctionTranscriptEntry } from '../db/types'
 import type {
     AuctionEndMessage,
     AuctionItem,
+    AuctionStateMessage,
     ClientMessage,
     ConnectedParticipant,
+    NarrationAudioMessage,
     NarrationAudioReadyMessage,
+    NarrationCancelMessage,
     NarrationReadyMessage,
     RoomAudioMessage,
     RoomStateMessage,
@@ -143,6 +146,7 @@ async function handleJoinRoom(ws: WebSocket, participant: ConnectedParticipant, 
     const { joinedUser } = subscribeToRoom(roomId, ws, resolvedParticipant)
 
     sendToClient(ws, await buildRoomStateMessage(roomId))
+    sendToClient(ws, await buildAuctionStateMessage(roomId))
     await sendTranscriptCatchUp(ws, roomId)
 
     if (joinedUser) {
@@ -286,7 +290,9 @@ function initializeWebSocketEventBridge(): void {
                     item,
                     startingPrice: centsToAmount(event.startingPriceCents),
                     duration: Math.max(Math.ceil((event.endTime.getTime() - Date.now()) / 1000), 0),
+                    stateVersion: event.stateVersion,
                 })
+                await sendAuctionState(event.roomId)
                 sendCountdownTick(event.roomId)
                 break
             }
@@ -298,7 +304,9 @@ function initializeWebSocketEventBridge(): void {
                     username: event.displayName,
                     amount: centsToAmount(event.amountCents),
                     timeRemaining: secondsRemaining(event.endTime),
+                    stateVersion: event.stateVersion,
                 })
+                await sendAuctionState(event.roomId)
                 break
             case 'auction:extended':
                 updateCountdown(event.roomId, event.newEndTime)
@@ -320,16 +328,32 @@ function initializeWebSocketEventBridge(): void {
                         : null,
                     winningBid: centsToAmount(event.finalPriceCents),
                     item,
+                    stateVersion: event.stateVersion,
                 }
 
                 sendToRoom(event.roomId, message)
+                await sendAuctionState(event.roomId)
                 break
             }
+            case 'narration:cancel':
+                sendToRoom(event.roomId, toNarrationCancelMessage(event))
+                break
             case 'narration:ready':
                 sendToRoom(event.roomId, toNarrationReadyMessage(event))
                 break
             case 'narration:audio_ready':
                 sendToRoom(event.roomId, toNarrationAudioReadyMessage(event))
+                if (event.audioUrl) {
+                    sendToRoom(event.roomId, toNarrationAudioMessage({
+                        roomId: event.roomId,
+                        messageId: event.messageId,
+                        text: event.text,
+                        stateVersion: event.stateVersion,
+                        priority: event.priority,
+                        reason: event.reason,
+                        audioUrl: event.audioUrl,
+                    }))
+                }
                 break
             case 'room:audio_ready':
                 sendToRoom(event.roomId, toRoomAudioMessage(event))
@@ -445,6 +469,28 @@ async function buildRoomStateMessage(roomId: string): Promise<RoomStateMessage> 
             : 0,
         item,
         status: toFrontendStatus(auctionState.room.status),
+        stateVersion: auctionState.room.state_version,
+    }
+}
+
+async function buildAuctionStateMessage(roomId: string): Promise<AuctionStateMessage> {
+    const [auctionState, itemId] = await Promise.all([
+        getAuctionState(roomId),
+        getAuctionItemId(roomId),
+    ])
+
+    if (!auctionState) {
+        throw new Error('Room not found')
+    }
+
+    return {
+        type: 'auction_state',
+        auctionId: roomId,
+        itemId,
+        currentBid: centsToAmount(auctionState.room.current_price_cents),
+        leaderId: auctionState.leadingBidder?.userId ?? null,
+        status: toFrontendStatus(auctionState.room.status),
+        stateVersion: auctionState.room.state_version,
     }
 }
 
@@ -504,6 +550,21 @@ async function getAuctionItem(roomId: string): Promise<AuctionItem | null> {
     }
 }
 
+async function getAuctionItemId(roomId: string): Promise<string | null> {
+    const lot = await appDb
+        .selectFrom('card_lots')
+        .select(['id'])
+        .where('room_id', '=', roomId)
+        .orderBy('created_at', 'asc')
+        .executeTakeFirst()
+
+    return lot?.id ?? null
+}
+
+async function sendAuctionState(roomId: string): Promise<void> {
+    sendToRoom(roomId, await buildAuctionStateMessage(roomId))
+}
+
 export function describeLot(lot: {
     player_name: string
     card_set: string
@@ -527,37 +588,95 @@ export function describeLot(lot: {
 
 export function toNarrationReadyMessage(event: {
     roomId: string
+    messageId: string
     transcriptEntryId: string
     sequenceNumber: number
     entryType: string
     text: string
+    stateVersion: number
+    priority: number
+    reason: string
+    voice: string
+    speed: number
 }): NarrationReadyMessage {
     return {
         type: 'narration_ready',
         roomId: event.roomId,
+        messageId: event.messageId,
         transcriptEntryId: event.transcriptEntryId,
         sequenceNumber: event.sequenceNumber,
         entryType: event.entryType,
         text: event.text,
+        stateVersion: event.stateVersion,
+        priority: event.priority,
+        reason: event.reason,
+        voice: event.voice,
+        speed: event.speed,
     }
 }
 
 export function toNarrationAudioReadyMessage(event: {
     roomId: string
+    messageId: string
     transcriptEntryId: string
     sequenceNumber: number
     entryType: string
     text: string
     audioUrl: string | null
+    stateVersion: number
+    priority: number
+    reason: string
 }): NarrationAudioReadyMessage {
     return {
         type: 'narration_audio_ready',
         roomId: event.roomId,
+        messageId: event.messageId,
         transcriptEntryId: event.transcriptEntryId,
         sequenceNumber: event.sequenceNumber,
         entryType: event.entryType,
         text: event.text,
         audioUrl: event.audioUrl,
+        stateVersion: event.stateVersion,
+        priority: event.priority,
+        reason: event.reason,
+    }
+}
+
+export function toNarrationAudioMessage(event: {
+    roomId: string
+    messageId: string
+    text: string
+    stateVersion: number
+    priority: number
+    reason: string
+    audioUrl: string
+}): NarrationAudioMessage {
+    return {
+        type: 'narration_audio',
+        auctionId: event.roomId,
+        roomId: event.roomId,
+        messageId: event.messageId,
+        stateVersion: event.stateVersion,
+        text: event.text,
+        priority: event.priority,
+        reason: event.reason,
+        audioUrl: event.audioUrl,
+    }
+}
+
+export function toNarrationCancelMessage(event: {
+    roomId: string
+    upToStateVersion: number
+    messageId: string
+    priority: number
+}): NarrationCancelMessage {
+    return {
+        type: 'narration_cancel',
+        auctionId: event.roomId,
+        roomId: event.roomId,
+        upToStateVersion: event.upToStateVersion,
+        messageId: event.messageId,
+        priority: event.priority,
     }
 }
 
@@ -565,20 +684,28 @@ export function toRoomAudioMessage(event: {
     roomId: string
     audioUrl: string
     audioKind: 'narration' | 'effect' | 'custom'
+    messageId?: string
     transcriptEntryId?: string
     sequenceNumber?: number
     entryType?: string
     text?: string
+    stateVersion?: number
+    priority?: number
+    reason?: string
 }): RoomAudioMessage {
     return {
         type: 'room_audio',
         roomId: event.roomId,
         audioUrl: event.audioUrl,
         audioKind: event.audioKind,
+        ...(event.messageId ? { messageId: event.messageId } : {}),
         ...(event.transcriptEntryId ? { transcriptEntryId: event.transcriptEntryId } : {}),
         ...(event.sequenceNumber !== undefined ? { sequenceNumber: event.sequenceNumber } : {}),
         ...(event.entryType ? { entryType: event.entryType } : {}),
         ...(event.text ? { text: event.text } : {}),
+        ...(event.stateVersion !== undefined ? { stateVersion: event.stateVersion } : {}),
+        ...(event.priority !== undefined ? { priority: event.priority } : {}),
+        ...(event.reason ? { reason: event.reason } : {}),
     }
 }
 
@@ -594,16 +721,23 @@ export async function sendTranscriptCatchUp(ws: WebSocket, roomId: string): Prom
 export function buildTranscriptCatchUpMessages(
     roomId: string,
     transcript: AuctionTranscriptEntry[],
-): Array<NarrationReadyMessage | NarrationAudioReadyMessage | RoomAudioMessage> {
-    const messages: Array<NarrationReadyMessage | NarrationAudioReadyMessage | RoomAudioMessage> = []
+): Array<NarrationReadyMessage | NarrationAudioReadyMessage | NarrationAudioMessage | RoomAudioMessage> {
+    const messages: Array<NarrationReadyMessage | NarrationAudioReadyMessage | NarrationAudioMessage | RoomAudioMessage> = []
 
     for (const entry of transcript) {
+        const metadata = entry.metadata as Record<string, unknown>
         messages.push(toNarrationReadyMessage({
             roomId,
+            messageId: entry.id,
             transcriptEntryId: entry.id,
             sequenceNumber: entry.sequence_number,
             entryType: entry.entry_type,
             text: entry.content,
+            stateVersion: typeof metadata.stateVersion === 'number' ? metadata.stateVersion : 0,
+            priority: typeof metadata.priority === 'number' ? metadata.priority : 0,
+            reason: typeof metadata.reason === 'string' ? metadata.reason : entry.entry_type,
+            voice: typeof metadata.voice === 'string' ? metadata.voice : '',
+            speed: typeof metadata.speed === 'number' ? metadata.speed : 1,
         }))
 
         if (!entry.audio_url) {
@@ -612,20 +746,37 @@ export function buildTranscriptCatchUpMessages(
 
         messages.push(toNarrationAudioReadyMessage({
             roomId,
+            messageId: entry.id,
             transcriptEntryId: entry.id,
             sequenceNumber: entry.sequence_number,
             entryType: entry.entry_type,
             text: entry.content,
+            audioUrl: entry.audio_url,
+            stateVersion: typeof metadata.stateVersion === 'number' ? metadata.stateVersion : 0,
+            priority: typeof metadata.priority === 'number' ? metadata.priority : 0,
+            reason: typeof metadata.reason === 'string' ? metadata.reason : entry.entry_type,
+        }))
+        messages.push(toNarrationAudioMessage({
+            roomId,
+            messageId: entry.id,
+            text: entry.content,
+            stateVersion: typeof metadata.stateVersion === 'number' ? metadata.stateVersion : 0,
+            priority: typeof metadata.priority === 'number' ? metadata.priority : 0,
+            reason: typeof metadata.reason === 'string' ? metadata.reason : entry.entry_type,
             audioUrl: entry.audio_url,
         }))
         messages.push(toRoomAudioMessage({
             roomId,
             audioUrl: entry.audio_url,
             audioKind: 'narration',
+            messageId: entry.id,
             transcriptEntryId: entry.id,
             sequenceNumber: entry.sequence_number,
             entryType: entry.entry_type,
             text: entry.content,
+            stateVersion: typeof metadata.stateVersion === 'number' ? metadata.stateVersion : 0,
+            priority: typeof metadata.priority === 'number' ? metadata.priority : 0,
+            reason: typeof metadata.reason === 'string' ? metadata.reason : entry.entry_type,
         }))
     }
 

@@ -67,6 +67,7 @@ export interface RoomsTable {
     id: Generated<string>
     seller_user_id: string
     status: ColumnType<RoomStatus, RoomStatus | undefined, RoomStatus>
+    state_version: ColumnType<number, number | undefined, number>
     title: ColumnType<string, string | undefined, string>
     description: ColumnType<string, string | undefined, string>
     starting_price_cents: ColumnType<number, number | undefined, number>

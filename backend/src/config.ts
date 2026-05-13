@@ -87,6 +87,12 @@ export const config = {
         voiceId: process.env.ELEVENLABS_VOICE_ID ?? '21m00Tcm4TlvDq8ikWAM',
     },
 
+    kokoro: {
+        baseUrl: normalizeOptionalEnv(process.env.KOKORO_BASE_URL),
+        apiKey: normalizeOptionalEnv(process.env.KOKORO_API_KEY),
+        synthesizePath: process.env.KOKORO_SYNTHESIZE_PATH ?? '/v1/audio/speech',
+    },
+
     auction: {
         defaultDurationSeconds: Number(process.env.DEFAULT_AUCTION_DURATION ?? 120),
         minBidIncrement: Number(process.env.MIN_BID_INCREMENT ?? 5),
@@ -107,6 +113,7 @@ export const config = {
         narratorApiKey: normalizeOptionalEnv(process.env.NARRATOR_API_KEY ?? process.env.OPENAI_API_KEY),
         narratorModel: process.env.NARRATOR_MODEL ?? 'gpt-5-mini',
         narratorTimeoutMs: Number(process.env.NARRATOR_TIMEOUT_MS ?? 8000),
+        ttsProvider: (normalizeOptionalEnv(process.env.TTS_PROVIDER) ?? 'kokoro').toLowerCase(),
         ttsVoiceId: process.env.TTS_VOICE_ID ?? process.env.ELEVENLABS_VOICE_ID ?? '21m00Tcm4TlvDq8ikWAM',
         ttsModel: process.env.TTS_MODEL ?? 'eleven_turbo_v2',
         transcriptAudioBaseUrl: process.env.TRANSCRIPT_AUDIO_BASE_URL ?? `http://localhost:${port}${apiBasePath}/static/audio`,

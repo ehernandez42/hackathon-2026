@@ -16,6 +16,7 @@ const INITIAL_STATE: AuctionState = {
   highestBidder: null,
   timeRemaining: 0,
   status: 'waiting',
+  stateVersion: 0,
   participants: [],
   bidHistory: [],
   lastRejectionReason: null,
@@ -55,6 +56,7 @@ function auctionReducer(state: AuctionState, action: Action): AuctionState {
         highestBidder: msg.highestBidder,
         timeRemaining: msg.timeRemaining,
         status: msg.status,
+        stateVersion: msg.stateVersion,
         participants,
         hasReceivedRoomState: true,
         auctionEndResult: msg.status === 'ended' ? state.auctionEndResult : null,
@@ -97,6 +99,7 @@ function auctionReducer(state: AuctionState, action: Action): AuctionState {
         currentBid: msg.amount,
         highestBidder: { userId: msg.userId, username: msg.username },
         timeRemaining: msg.timeRemaining,
+        stateVersion: msg.stateVersion,
         participants: updatedParticipants,
         bidHistory: [entry, ...state.bidHistory],
         lastRejectionReason: null,
@@ -119,6 +122,7 @@ function auctionReducer(state: AuctionState, action: Action): AuctionState {
         highestBidder: null,
         timeRemaining: msg.duration,
         status: 'active',
+        stateVersion: msg.stateVersion,
         bidHistory: [],
         lastRejectionReason: null,
         auctionEndResult: null,
@@ -134,9 +138,27 @@ function auctionReducer(state: AuctionState, action: Action): AuctionState {
         currentBid: msg.winningBid,
         highestBidder: msg.winner,
         status: 'ended',
+        stateVersion: msg.stateVersion,
         timeRemaining: 0,
         lastRejectionReason: null,
         auctionEndResult: msg,
+      }
+    }
+
+    case 'auction_state': {
+      const highestBidder =
+        msg.leaderId && state.highestBidder?.userId === msg.leaderId
+          ? state.highestBidder
+          : msg.leaderId
+            ? { userId: msg.leaderId, username: state.highestBidder?.username ?? msg.leaderId }
+            : null
+
+      return {
+        ...state,
+        currentBid: msg.currentBid,
+        highestBidder,
+        status: msg.status,
+        stateVersion: msg.stateVersion,
       }
     }
 

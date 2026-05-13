@@ -1,4 +1,5 @@
 import { appDb } from '../db/index'
+import { sql } from 'kysely'
 import type { BidSource, Room } from '../db/types'
 import { config } from '../config'
 import { auctionEventBus } from './auctionEventBus'
@@ -30,6 +31,7 @@ export type BidResult =
             bidCount: number
             endTime: Date
             status: 'active' | 'closed'
+            stateVersion: number
         }
     }
     | {
@@ -151,6 +153,7 @@ export async function placeBid(input: BidPlacementInput): Promise<BidResult> {
                 .set({
                     current_price_cents: input.amountCents,
                     bid_count: room.bid_count + 1,
+                    state_version: room.state_version + 1,
                     end_time: nextEndTime,
                     updated_at: now,
                     last_bid_at: now,
@@ -175,6 +178,7 @@ export async function placeBid(input: BidPlacementInput): Promise<BidResult> {
                     bidCount: room.bid_count + 1,
                     endTime: nextEndTime,
                     status: 'active',
+                    stateVersion: room.state_version + 1,
                 },
             }
 
@@ -190,6 +194,7 @@ export async function placeBid(input: BidPlacementInput): Promise<BidResult> {
                     previousPriceCents,
                     bidCount: room.bid_count + 1,
                     endTime: nextEndTime,
+                    stateVersion: room.state_version + 1,
                 })
 
                 if (shouldExtend) {
@@ -255,6 +260,7 @@ export async function closeRoom(roomId: string): Promise<Room | null> {
             .updateTable('rooms')
             .set({
                 status: 'closed',
+                state_version: room.state_version + 1,
                 closed_at: now,
                 updated_at: now,
                 end_time: room.end_time ?? now,
@@ -277,6 +283,7 @@ export async function closeRoom(roomId: string): Promise<Room | null> {
                 winnerUserId: winningBid?.user_id ?? null,
                 winnerDisplayName: winningBid?.screen_name ?? null,
                 finalPriceCents: winningBid?.amount_cents ?? room.current_price_cents,
+                stateVersion: room.state_version + 1,
             })
         })
 
@@ -399,6 +406,7 @@ export async function activateRoom(roomId: string): Promise<Room | null> {
         .updateTable('rooms')
         .set({
             status: 'active',
+            state_version: sql`state_version + 1`,
             end_time: endTime,
             updated_at: new Date(),
         })
@@ -415,6 +423,7 @@ export async function activateRoom(roomId: string): Promise<Room | null> {
             description: room.description,
             startingPriceCents: room.starting_price_cents,
             endTime: room.end_time ?? endTime,
+            stateVersion: room.state_version,
         })
     }
 
@@ -432,4 +441,14 @@ export async function getLeadingBidId(roomId: string): Promise<string | null> {
         .executeTakeFirst()
 
     return bid?.id ?? null
+}
+
+export async function getRoomStateVersion(roomId: string): Promise<number | null> {
+    const room = await appDb
+        .selectFrom('rooms')
+        .select(['state_version'])
+        .where('id', '=', roomId)
+        .executeTakeFirst()
+
+    return room?.state_version ?? null
 }

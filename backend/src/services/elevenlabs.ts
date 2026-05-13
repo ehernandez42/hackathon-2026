@@ -1,5 +1,19 @@
 import https from 'node:https'
 import { config } from '../config'
+import type { NarrationAudioProvider, SynthesizeNarrationInput, SynthesizeNarrationResult } from './narrationAudioProvider'
+
+export class ElevenLabsNarrationProvider implements NarrationAudioProvider {
+    async synthesize(input: SynthesizeNarrationInput): Promise<SynthesizeNarrationResult> {
+        const audioBuffer = await synthesizeSpeech(input.text)
+
+        return {
+            audioBuffer,
+            contentType: 'audio/mpeg',
+            provider: 'elevenlabs',
+            generatedAt: new Date().toISOString(),
+        }
+    }
+}
 
 export async function synthesizeSpeech(text: string): Promise<Buffer | null> {
     if (!config.elevenlabs.apiKey) {
@@ -14,7 +28,7 @@ export async function synthesizeSpeech(text: string): Promise<Buffer | null> {
     return new Promise<Buffer | null>((resolve) => {
         const req = https.request({
             hostname: 'api.elevenlabs.io',
-            path: `/v1/text-to-speech/${config.auctionRuntime.ttsVoiceId}`,
+            path: `/v1/text-to-speech/${config.elevenlabs.voiceId}`,
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',

@@ -1,4 +1,4 @@
-import { useEffect, useCallback } from 'react'
+import { useEffect, useCallback, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/useAuth'
 import { useWebSocket } from '../hooks/useWebSocket'
@@ -32,26 +32,83 @@ export function AuctionRoom() {
   const navigate = useNavigate()
   const { token, user } = useAuth()
   const { auctionState, handleMessage, clearRejection } = useAuction()
-  const { enqueueUrl, isPlaying: isAudioPlaying, isMuted, toggleMute, volume, setVolume } = useAudio()
+  const {
+    enqueueUrl,
+    interruptAndPlay,
+    cancelUpToStateVersion,
+    isPlaying: isAudioPlaying,
+    currentPriority,
+    isMuted,
+    toggleMute,
+    volume,
+    setVolume,
+  } = useAudio()
+  const currentStateVersionRef = useRef(0)
+
+  useEffect(() => {
+    currentStateVersionRef.current = auctionState.stateVersion
+  }, [auctionState.stateVersion])
 
   const handleWsMessage = useCallback(
     (message: ServerMessage) => {
-      if (message.type === 'room_audio') {
-        const dedupeKey =
-          message.transcriptEntryId
-            ? `${message.audioKind}:${message.transcriptEntryId}`
-            : `${message.audioKind}:${message.audioUrl}`
-
-        enqueueUrl(message.audioUrl, dedupeKey)
+      if (message.type === 'auction_state') {
+        currentStateVersionRef.current = Math.max(currentStateVersionRef.current, message.stateVersion)
       }
 
-      if (message.type === 'narration_audio_ready' && message.audioUrl) {
-        enqueueUrl(message.audioUrl, `narration:${message.transcriptEntryId}`)
+      if (message.type === 'narration_cancel') {
+        cancelUpToStateVersion(message.upToStateVersion)
+      }
+
+      if (message.type === 'narration_audio') {
+        if (message.stateVersion < currentStateVersionRef.current) {
+          handleMessage(message)
+          return
+        }
+
+        const input = {
+          url: message.audioUrl,
+          dedupeKey: `narration:${message.messageId}`,
+          priority: message.priority,
+          stateVersion: message.stateVersion,
+        }
+
+        if (isAudioPlaying && message.priority > currentPriority) {
+          interruptAndPlay(input)
+        } else {
+          enqueueUrl(input)
+        }
+      }
+
+      if (message.type === 'room_audio') {
+        if (typeof message.stateVersion === 'number' && message.stateVersion < currentStateVersionRef.current) {
+          handleMessage(message)
+          return
+        }
+
+        const dedupeKey =
+          message.messageId
+            ? `${message.audioKind}:${message.messageId}`
+            : message.transcriptEntryId
+              ? `${message.audioKind}:${message.transcriptEntryId}`
+            : `${message.audioKind}:${message.audioUrl}`
+
+        const input = {
+          url: message.audioUrl,
+          dedupeKey,
+          priority: message.priority ?? 0,
+          stateVersion: message.stateVersion ?? currentStateVersionRef.current,
+        }
+
+        if (isAudioPlaying && (message.priority ?? 0) > currentPriority) {
+          interruptAndPlay(input)
+        } else {
+          enqueueUrl(input)
+        }
       }
 
       handleMessage(message)
     },
-    [enqueueUrl, handleMessage],
+    [cancelUpToStateVersion, currentPriority, enqueueUrl, handleMessage, interruptAndPlay, isAudioPlaying],
   )
 
   const { send, sendIfOpen, connectionStatus } = useWebSocket({

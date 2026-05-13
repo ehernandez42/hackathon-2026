@@ -8,6 +8,7 @@ function makeRoom(status: Room['status']): Room {
         id: '00000000-0000-0000-0000-000000000001',
         seller_user_id: '00000000-0000-0000-0000-000000000002',
         status,
+        state_version: 0,
         title: 'Auction',
         description: '',
         starting_price_cents: 1000,
